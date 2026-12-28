@@ -405,7 +405,7 @@ function setup(ctx) {
   const charsTabBtn = document.createElement("button");
   charsTabBtn.className = "sd-subtab";
   charsTabBtn.type = "button";
-  charsTabBtn.textContent = "Characters";
+  charsTabBtn.textContent = "Presets";
   subtabs.append(testerTabBtn, charsTabBtn);
   const testerView = document.createElement("div");
   testerView.className = "sd-view";
@@ -522,207 +522,179 @@ function setup(ctx) {
     fixesList.innerHTML = "";
   });
   testerView.append(input, actions, status, output, fixesList, divider, schemaTitle, schemaEditor, schemaActions, schemaStatus);
-  const CHAR_STORAGE_KEY = "schema_doctor_char_schemas_v1";
-  function loadCharSchemas() {
+  const PRESET_STORAGE_KEY = "schema_doctor_presets_v2";
+  const DEFAULT_PRESET = "default";
+  let presets = { [DEFAULT_PRESET]: {} };
+  let activePreset = DEFAULT_PRESET;
+  let presetLinks = {};
+  function loadLocalPresets() {
     try {
-      const raw = localStorage.getItem(CHAR_STORAGE_KEY);
+      const raw = localStorage.getItem(PRESET_STORAGE_KEY);
       if (!raw)
-        return {};
+        return;
       const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-    } catch {
-      return {};
-    }
+      if (parsed?.presets && typeof parsed.presets === "object") {
+        presets = parsed.presets;
+      }
+      if (typeof parsed?.activePreset === "string" && presets[parsed.activePreset]) {
+        activePreset = parsed.activePreset;
+      }
+      if (parsed?.presetLinks && typeof parsed.presetLinks === "object") {
+        presetLinks = parsed.presetLinks;
+      }
+    } catch {}
+    if (!presets[DEFAULT_PRESET])
+      presets[DEFAULT_PRESET] = {};
+    if (!presets[activePreset])
+      activePreset = DEFAULT_PRESET;
   }
-  function saveCharSchemas(data) {
+  function saveLocalPresets() {
     try {
-      localStorage.setItem(CHAR_STORAGE_KEY, JSON.stringify(data));
+      localStorage.setItem(PRESET_STORAGE_KEY, JSON.stringify({ presets, activePreset, presetLinks }));
     } catch {}
   }
-  const charSchemas = loadCharSchemas();
-  const charLabel = document.createElement("label");
-  charLabel.className = "sd-label";
-  charLabel.textContent = "Character";
-  const charSelect = document.createElement("select");
-  charSelect.className = "sd-select";
-  const charRow = document.createElement("div");
-  charRow.className = "sd-actions";
-  const addCharBtn = document.createElement("button");
-  addCharBtn.className = "sd-button";
-  addCharBtn.type = "button";
-  addCharBtn.textContent = "+ Character";
+  loadLocalPresets();
+  const presetLabel = document.createElement("label");
+  presetLabel.className = "sd-label";
+  presetLabel.textContent = "Active Schema Preset";
+  const presetSelect = document.createElement("select");
+  presetSelect.className = "sd-select";
+  const presetBtnRow = document.createElement("div");
+  presetBtnRow.className = "sd-actions";
   const addPresetBtn = document.createElement("button");
   addPresetBtn.className = "sd-button";
   addPresetBtn.type = "button";
-  addPresetBtn.textContent = "+ Schema";
-  charRow.append(addCharBtn, addPresetBtn);
-  const presetLabel = document.createElement("label");
-  presetLabel.className = "sd-label";
-  presetLabel.textContent = "Schema / Preset";
-  const presetSelect = document.createElement("select");
-  presetSelect.className = "sd-select";
-  const charSchemaEditor = document.createElement("textarea");
-  charSchemaEditor.className = "sd-textarea";
-  charSchemaEditor.placeholder = "Select a character and schema to view or edit its JSON...";
-  const charActions = document.createElement("div");
-  charActions.className = "sd-actions";
-  const saveCharSchemaBtn = document.createElement("button");
-  saveCharSchemaBtn.className = "sd-button";
-  saveCharSchemaBtn.type = "button";
-  saveCharSchemaBtn.textContent = "Save Schema";
-  const delCharSchemaBtn = document.createElement("button");
-  delCharSchemaBtn.className = "sd-button";
-  delCharSchemaBtn.type = "button";
-  delCharSchemaBtn.textContent = "Delete Schema";
-  charActions.append(saveCharSchemaBtn, delCharSchemaBtn);
-  const charStatus = document.createElement("div");
-  charStatus.className = "sd-status";
-  function renderPresetOptions(preferred) {
-    const charName = charSelect.value;
+  addPresetBtn.textContent = "+ New Preset";
+  const delPresetBtn = document.createElement("button");
+  delPresetBtn.className = "sd-button";
+  delPresetBtn.type = "button";
+  delPresetBtn.textContent = "Delete Preset";
+  presetBtnRow.append(addPresetBtn, delPresetBtn);
+  const linkLabel = document.createElement("label");
+  linkLabel.className = "sd-label";
+  linkLabel.textContent = "Link Lumiverse Preset Name (auto-switch)";
+  const linkInput = document.createElement("input");
+  linkInput.className = "sd-select";
+  linkInput.type = "text";
+  linkInput.placeholder = "e.g. My RP Preset (unknowns switch to default)";
+  const linkBtn = document.createElement("button");
+  linkBtn.className = "sd-button";
+  linkBtn.type = "button";
+  linkBtn.textContent = "Link to Selected Preset";
+  const presetSchemaEditor = document.createElement("textarea");
+  presetSchemaEditor.className = "sd-textarea";
+  presetSchemaEditor.placeholder = "JSON schema for the active preset...";
+  const savePresetBtn = document.createElement("button");
+  savePresetBtn.className = "sd-button";
+  savePresetBtn.type = "button";
+  savePresetBtn.textContent = "Save Preset Schema";
+  const presetStatus = document.createElement("div");
+  presetStatus.className = "sd-status";
+  function renderPresetUI() {
+    if (!presets[DEFAULT_PRESET])
+      presets[DEFAULT_PRESET] = {};
+    if (!presets[activePreset])
+      activePreset = DEFAULT_PRESET;
+    const names = Object.keys(presets);
     presetSelect.innerHTML = "";
-    if (!charName || !charSchemas[charName]) {
-      charSchemaEditor.value = "";
-      return;
-    }
-    const presets = Object.keys(charSchemas[charName]);
-    for (const p of presets) {
+    for (const name of names) {
       const opt = document.createElement("option");
-      opt.value = p;
-      opt.textContent = p;
+      opt.value = name;
+      opt.textContent = name;
       presetSelect.appendChild(opt);
     }
-    if (preferred && presets.includes(preferred)) {
-      presetSelect.value = preferred;
-    }
-    const active = presetSelect.value;
-    charSchemaEditor.value = active ? JSON.stringify(charSchemas[charName][active] ?? {}, null, 2) : "";
+    presetSelect.value = activePreset;
+    presetSchemaEditor.value = JSON.stringify(presets[activePreset] ?? {}, null, 2);
+    delPresetBtn.disabled = activePreset === DEFAULT_PRESET;
+    replaceRegistry(presets[activePreset] ?? {});
+    schemaEditor.value = JSON.stringify(schemaRegistry, null, 2);
   }
-  function renderCharOptions(preferredChar, preferredPreset) {
-    const chars = Object.keys(charSchemas);
-    charSelect.innerHTML = "";
-    if (chars.length === 0) {
-      const opt = document.createElement("option");
-      opt.value = "";
-      opt.textContent = "No characters yet";
-      charSelect.appendChild(opt);
-      presetSelect.innerHTML = "";
-      charSchemaEditor.value = "";
-      return;
-    }
-    for (const c of chars) {
-      const opt = document.createElement("option");
-      opt.value = c;
-      opt.textContent = c;
-      charSelect.appendChild(opt);
-    }
-    if (preferredChar && chars.includes(preferredChar)) {
-      charSelect.value = preferredChar;
-    }
-    renderPresetOptions(preferredPreset);
-  }
-  charSelect.addEventListener("change", () => renderPresetOptions());
   presetSelect.addEventListener("change", () => {
-    const c = charSelect.value;
-    const p = presetSelect.value;
-    charSchemaEditor.value = c && p ? JSON.stringify(charSchemas[c]?.[p] ?? {}, null, 2) : "";
+    activePreset = presetSelect.value;
+    saveLocalPresets();
+    renderPresetUI();
+    ctx.sendToBackend?.({ type: "set_active_preset", preset: activePreset });
+    presetStatus.textContent = `Switched to preset "${activePreset}".`;
   });
-  addCharBtn.addEventListener("click", () => {
-    const name = window.prompt("Character name:");
+  addPresetBtn.addEventListener("click", () => {
+    const name = window.prompt("New schema preset name:");
     const trimmed = name?.trim();
     if (!trimmed)
       return;
-    if (!charSchemas[trimmed]) {
-      charSchemas[trimmed] = { default: {} };
-      saveCharSchemas(charSchemas);
+    if (!presets[trimmed]) {
+      presets[trimmed] = {};
     }
-    renderCharOptions(trimmed, "default");
-    charStatus.textContent = `Selected character "${trimmed}".`;
+    activePreset = trimmed;
+    saveLocalPresets();
+    renderPresetUI();
+    ctx.sendToBackend?.({ type: "save_preset", preset: trimmed, schema: presets[trimmed] });
+    ctx.sendToBackend?.({ type: "set_active_preset", preset: trimmed });
+    presetStatus.textContent = `Created and switched to "${trimmed}".`;
   });
-  addPresetBtn.addEventListener("click", () => {
-    const charName = charSelect.value;
-    if (!charName || !charSchemas[charName]) {
-      charStatus.textContent = "Add or select a character first.";
-      return;
-    }
-    const presetName = window.prompt("Schema / preset name:");
-    const trimmed = presetName?.trim();
-    if (!trimmed)
-      return;
-    if (!charSchemas[charName][trimmed]) {
-      charSchemas[charName][trimmed] = {};
-      saveCharSchemas(charSchemas);
-    }
-    renderPresetOptions(trimmed);
-    charStatus.textContent = `Added schema "${trimmed}" to "${charName}".`;
-  });
-  saveCharSchemaBtn.addEventListener("click", () => {
-    const charName = charSelect.value;
-    const presetName = presetSelect.value;
-    if (!charName || !presetName || !charSchemas[charName]) {
-      charStatus.textContent = "Select a character and schema first.";
-      return;
-    }
+  savePresetBtn.addEventListener("click", () => {
     try {
-      const parsed = JSON.parse(charSchemaEditor.value || "{}");
+      const parsed = JSON.parse(presetSchemaEditor.value || "{}");
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        charStatus.textContent = "Schema must be a JSON object.";
+        presetStatus.textContent = "Schema must be a JSON object.";
         return;
       }
-      charSchemas[charName][presetName] = parsed;
-      saveCharSchemas(charSchemas);
-      ctx.sendToBackend?.({
-        type: "save_character_schema",
-        character: charName,
-        preset: presetName,
-        schema: parsed
-      });
-      charSchemaEditor.value = JSON.stringify(parsed, null, 2);
-      charStatus.textContent = `Saved "${presetName}" for "${charName}".`;
+      presets[activePreset] = parsed;
+      saveLocalPresets();
+      renderPresetUI();
+      ctx.sendToBackend?.({ type: "save_preset", preset: activePreset, schema: parsed });
+      presetStatus.textContent = `Saved schema for preset "${activePreset}".`;
     } catch (err) {
-      charStatus.textContent = `Invalid JSON: ${err instanceof Error ? err.message : String(err)}`;
+      presetStatus.textContent = `Invalid JSON: ${err instanceof Error ? err.message : String(err)}`;
     }
   });
-  delCharSchemaBtn.addEventListener("click", () => {
-    const charName = charSelect.value;
-    const presetName = presetSelect.value;
-    if (!charName || !presetName || !charSchemas[charName])
+  delPresetBtn.addEventListener("click", () => {
+    if (activePreset === DEFAULT_PRESET) {
+      presetStatus.textContent = "Cannot delete the default preset.";
       return;
-    delete charSchemas[charName][presetName];
-    if (Object.keys(charSchemas[charName]).length === 0) {
-      delete charSchemas[charName];
     }
-    saveCharSchemas(charSchemas);
-    ctx.sendToBackend?.({
-      type: "delete_character_schema",
-      character: charName,
-      preset: presetName
-    });
-    renderCharOptions();
-    charStatus.textContent = `Deleted schema "${presetName}" from "${charName}".`;
+    const removed = activePreset;
+    delete presets[removed];
+    activePreset = DEFAULT_PRESET;
+    saveLocalPresets();
+    renderPresetUI();
+    ctx.sendToBackend?.({ type: "delete_preset", preset: removed });
+    presetStatus.textContent = `Deleted preset "${removed}" and switched to "default".`;
   });
-  renderCharOptions();
+  linkBtn.addEventListener("click", () => {
+    const lumName = linkInput.value.trim();
+    if (!lumName) {
+      presetStatus.textContent = "Enter a Lumiverse preset name to link.";
+      return;
+    }
+    presetLinks[lumName.toLowerCase()] = activePreset;
+    saveLocalPresets();
+    ctx.sendToBackend?.({
+      type: "link_preset",
+      lumiversePreset: lumName,
+      schemaPreset: activePreset
+    });
+    presetStatus.textContent = `Linked Lumiverse preset "${lumName}" -> "${activePreset}".`;
+  });
+  renderPresetUI();
   const unsubBackend = ctx.onBackendMessage?.((raw) => {
     const msg = raw;
-    if (!msg || msg.type !== "schemas_updated")
+    if (!msg || msg.type !== "state_updated")
       return;
-    if (msg.schemas && typeof msg.schemas === "object") {
-      replaceRegistry(msg.schemas);
-      schemaEditor.value = JSON.stringify(schemaRegistry, null, 2);
+    if (msg.presets && typeof msg.presets === "object") {
+      presets = msg.presets;
     }
-    if (msg.characterSchemas && typeof msg.characterSchemas === "object") {
-      const prevChar = charSelect.value;
-      const prevPreset = presetSelect.value;
-      for (const k of Object.keys(charSchemas)) {
-        delete charSchemas[k];
-      }
-      Object.assign(charSchemas, msg.characterSchemas);
-      saveCharSchemas(charSchemas);
-      renderCharOptions(prevChar, prevPreset);
-      charStatus.textContent = "Synced auto-saved schemas from backend.";
+    if (typeof msg.activePreset === "string" && presets[msg.activePreset]) {
+      activePreset = msg.activePreset;
     }
+    if (msg.presetLinks && typeof msg.presetLinks === "object") {
+      presetLinks = msg.presetLinks;
+    }
+    saveLocalPresets();
+    renderPresetUI();
+    presetStatus.textContent = `Active preset: "${activePreset}" (synced).`;
   });
-  ctx.sendToBackend?.({ type: "get_schemas" });
-  charsView.append(charLabel, charSelect, charRow, presetLabel, presetSelect, charSchemaEditor, charActions, charStatus);
+  ctx.sendToBackend?.({ type: "get_state" });
+  charsView.append(presetLabel, presetSelect, presetBtnRow, linkLabel, linkInput, linkBtn, presetSchemaEditor, savePresetBtn, presetStatus);
   panel.append(header, subtabs, testerView, charsView);
   tab.root.appendChild(panel);
   return () => {

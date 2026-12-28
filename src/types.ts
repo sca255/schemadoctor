@@ -24,6 +24,13 @@ export interface SpindleGenerationEndedPayload {
   error?: string;
 }
 
+export interface SpindlePresetChangedPayload {
+  preset?: string;
+  presetName?: string;
+  name?: string;
+  id?: string;
+}
+
 export interface SpindleUpdateMessageInput {
   content?: string;
   metadata?: Record<string, unknown>;
@@ -39,6 +46,7 @@ export interface SpindleAPI {
   on(event: 'GENERATION_ENDED', handler: (payload: SpindleGenerationEndedPayload) => void | Promise<void>): () => void;
   on(event: 'MESSAGE_SENT', handler: (payload: SpindleMessageSentPayload) => void | Promise<void>): () => void;
   on(event: 'MESSAGE_EDITED', handler: (payload: SpindleMessageEditedPayload) => void | Promise<void>): () => void;
+  on(event: 'PRESET_CHANGED', handler: (payload: SpindlePresetChangedPayload) => void | Promise<void>): () => void;
   on(event: string, handler: (payload: unknown) => void | Promise<void>): () => void;
   chat: {
     getMessages(chatId: string, options?: { limit?: number }): Promise<SpindleMessage[]>;

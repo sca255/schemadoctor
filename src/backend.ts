@@ -1,54 +1,79 @@
 import { repairMarkup } from './fixer';
 import { learnSchemas, type SchemaRegistry } from './schema-store';
-import type { SpindleMessage } from './types';
+import type { SpindleMessage, SpindlePresetChangedPayload } from './types';
 
 const EXTENSION_ID = 'schema_doctor';
-const STORAGE_KEY = 'schema_doctor_state.json';
-
-type CharacterSchemasMap = Record<string, Record<string, SchemaRegistry>>;
+const STORAGE_KEY = 'schema_doctor_presets_v2.json';
+const DEFAULT_PRESET = 'default';
 
 interface PersistedState {
-  schemas: SchemaRegistry;
-  characterSchemas: CharacterSchemasMap;
+  presets: Record<string, SchemaRegistry>;
+  activePreset: string;
+  /** Maps Lumiverse preset name (lowercased) -> SchemaDoctor preset name */
+  presetLinks: Record<string, string>;
 }
 
-let schemas: SchemaRegistry = {};
-let characterSchemas: CharacterSchemasMap = {};
+let presets: Record<string, SchemaRegistry> = { [DEFAULT_PRESET]: {} };
+let activePreset = DEFAULT_PRESET;
+let presetLinks: Record<string, string> = {};
+
+function ensureDefaultPreset(): void {
+  if (!presets[DEFAULT_PRESET]) {
+    presets[DEFAULT_PRESET] = {};
+  }
+  if (!presets[activePreset]) {
+    activePreset = DEFAULT_PRESET;
+  }
+}
+
+function getActiveSchema(): SchemaRegistry {
+  ensureDefaultPreset();
+  return presets[activePreset];
+}
 
 async function loadState(): Promise<void> {
   if (!spindle.storage) return;
   try {
-    const saved = await spindle.storage.getJson<PersistedState>(STORAGE_KEY, {
-      fallback: { schemas: {}, characterSchemas: {} },
+    const saved = await spindle.storage.getJson<Partial<PersistedState>>(STORAGE_KEY, {
+      fallback: { presets: { [DEFAULT_PRESET]: {} }, activePreset: DEFAULT_PRESET, presetLinks: {} },
     });
     if (saved && typeof saved === 'object') {
-      schemas = saved.schemas && typeof saved.schemas === 'object' ? saved.schemas : {};
-      characterSchemas =
-        saved.characterSchemas && typeof saved.characterSchemas === 'object'
-          ? saved.characterSchemas
-          : {};
+      presets =
+        saved.presets && typeof saved.presets === 'object'
+          ? saved.presets
+          : { [DEFAULT_PRESET]: {} };
+      activePreset =
+        typeof saved.activePreset === 'string' && saved.activePreset.trim()
+          ? saved.activePreset
+          : DEFAULT_PRESET;
+      presetLinks =
+        saved.presetLinks && typeof saved.presetLinks === 'object' ? saved.presetLinks : {};
     }
+    ensureDefaultPreset();
   } catch (err) {
-    spindle.log.error('[SchemaDoctor] Failed to load persisted schemas:', err);
+    spindle.log.error('[SchemaDoctor] Failed to load persisted presets:', err);
   }
 }
 
 async function saveState(): Promise<void> {
   if (!spindle.storage) return;
+  ensureDefaultPreset();
   try {
-    await spindle.storage.setJson(STORAGE_KEY, { schemas, characterSchemas });
+    await spindle.storage.setJson(STORAGE_KEY, { presets, activePreset, presetLinks });
   } catch (err) {
-    spindle.log.error('[SchemaDoctor] Failed to persist schemas:', err);
+    spindle.log.error('[SchemaDoctor] Failed to persist presets:', err);
   }
 }
 
-function sendSchemasToFrontend(userId?: string): void {
+function sendStateToFrontend(userId?: string): void {
   if (!spindle.sendToFrontend) return;
+  ensureDefaultPreset();
   spindle.sendToFrontend(
     {
-      type: 'schemas_updated',
-      schemas,
-      characterSchemas,
+      type: 'state_updated',
+      presets,
+      activePreset,
+      presetLinks,
     },
     userId
   );
@@ -69,21 +94,16 @@ async function handleMessage(chatId: string, message: SpindleMessage): Promise<v
   if (isUserMessage(message)) return;
   if (alreadyProcessed(message, message.content)) return;
 
-  const result = repairMarkup(message.content, schemas);
-  // Learn any new schemas or optional subtags from the repaired message
-  const learnedGlobal = learnSchemas(result.fixed, schemas);
+  const activeSchema = getActiveSchema();
+  const result = repairMarkup(message.content, activeSchema);
+  const learned = learnSchemas(result.fixed, activeSchema);
 
-  // Also record under the chat bucket so it shows up automatically in the Characters tab
-  const chatBucket = `chat:${chatId}`;
-  if (!characterSchemas[chatBucket]) {
-    characterSchemas[chatBucket] = { auto: {} };
-  }
-  const learnedChat = learnSchemas(result.fixed, characterSchemas[chatBucket].auto);
-
-  if (learnedGlobal || learnedChat) {
+  if (learned) {
     await saveState();
-    sendSchemasToFrontend();
-    spindle.log.info(`[SchemaDoctor] Auto-saved learned schema updates for chat ${chatId}.`);
+    sendStateToFrontend();
+    spindle.log.info(
+      `[SchemaDoctor] Auto-saved learned schema updates to preset "${activePreset}".`
+    );
   }
 
   if (!result.changed) return;
@@ -93,17 +113,23 @@ async function handleMessage(chatId: string, message: SpindleMessage): Promise<v
       content: result.fixed,
       ownMetadata: {
         fixed: true,
+        preset: activePreset,
         fixCount: result.fixes.length,
         fixes: result.fixes,
         contentHash: result.fixed,
       },
     });
     spindle.log.info(
-      `[SchemaDoctor] Repaired ${result.fixes.length} issue(s) in message ${message.id} (chat ${chatId}).`
+      `[SchemaDoctor] Repaired ${result.fixes.length} issue(s) in message ${message.id} using preset "${activePreset}".`
     );
   } catch (err) {
     spindle.log.error(`[SchemaDoctor] Failed to update message ${message.id}:`, err);
   }
+}
+
+function extractLumiversePresetName(payload: SpindlePresetChangedPayload): string | null {
+  const candidate = payload?.presetName ?? payload?.name ?? payload?.preset ?? payload?.id;
+  return typeof candidate === 'string' && candidate.trim() ? candidate.trim() : null;
 }
 
 void loadState();
@@ -113,43 +139,85 @@ if (spindle.onFrontendMessage) {
     const msg = raw as Record<string, unknown> | null;
     if (!msg || typeof msg !== 'object') return;
 
-    if (msg.type === 'get_schemas') {
-      sendSchemasToFrontend(userId);
+    if (msg.type === 'get_state') {
+      sendStateToFrontend(userId);
+      return;
+    }
+
+    if (msg.type === 'set_active_preset' && typeof msg.preset === 'string') {
+      const target = msg.preset.trim();
+      if (target && presets[target]) {
+        activePreset = target;
+        await saveState();
+        sendStateToFrontend(userId);
+      }
       return;
     }
 
     if (
-      msg.type === 'save_character_schema' &&
-      typeof msg.character === 'string' &&
+      msg.type === 'save_preset' &&
       typeof msg.preset === 'string' &&
       msg.schema &&
       typeof msg.schema === 'object'
     ) {
-      if (!characterSchemas[msg.character]) {
-        characterSchemas[msg.character] = {};
-      }
-      characterSchemas[msg.character][msg.preset] = msg.schema as SchemaRegistry;
+      const target = msg.preset.trim();
+      if (!target) return;
+      presets[target] = msg.schema as SchemaRegistry;
       await saveState();
-      sendSchemasToFrontend(userId);
+      sendStateToFrontend(userId);
+      return;
+    }
+
+    if (msg.type === 'delete_preset' && typeof msg.preset === 'string') {
+      const target = msg.preset.trim();
+      if (!target || target === DEFAULT_PRESET) return;
+      delete presets[target];
+      for (const [lumPreset, linked] of Object.entries(presetLinks)) {
+        if (linked === target) {
+          delete presetLinks[lumPreset];
+        }
+      }
+      if (activePreset === target) {
+        activePreset = DEFAULT_PRESET;
+      }
+      await saveState();
+      sendStateToFrontend(userId);
       return;
     }
 
     if (
-      msg.type === 'delete_character_schema' &&
-      typeof msg.character === 'string' &&
-      typeof msg.preset === 'string'
+      msg.type === 'link_preset' &&
+      typeof msg.lumiversePreset === 'string' &&
+      typeof msg.schemaPreset === 'string'
     ) {
-      if (characterSchemas[msg.character]) {
-        delete characterSchemas[msg.character][msg.preset];
-        if (Object.keys(characterSchemas[msg.character]).length === 0) {
-          delete characterSchemas[msg.character];
-        }
-        await saveState();
-        sendSchemasToFrontend(userId);
+      const lumKey = msg.lumiversePreset.trim().toLowerCase();
+      const schemaTarget = msg.schemaPreset.trim();
+      if (!lumKey) return;
+      if (!schemaTarget) {
+        delete presetLinks[lumKey];
+      } else if (presets[schemaTarget]) {
+        presetLinks[lumKey] = schemaTarget;
       }
+      await saveState();
+      sendStateToFrontend(userId);
     }
   });
 }
+
+spindle.on('PRESET_CHANGED', async (payload) => {
+  const lumName = extractLumiversePresetName(payload);
+  const mapped = lumName ? presetLinks[lumName.toLowerCase()] : undefined;
+  const nextPreset = mapped && presets[mapped] ? mapped : DEFAULT_PRESET;
+
+  if (nextPreset !== activePreset) {
+    activePreset = nextPreset;
+    await saveState();
+    sendStateToFrontend();
+    spindle.log.info(
+      `[SchemaDoctor] Lumiverse preset "${lumName ?? 'unknown'}" -> switched to schema preset "${activePreset}".`
+    );
+  }
+});
 
 spindle.on('GENERATION_ENDED', async (payload) => {
   if (payload.error || !payload.messageId || !payload.content) return;
@@ -165,4 +233,6 @@ spindle.on('MESSAGE_EDITED', async (payload) => {
   await handleMessage(payload.chatId, payload.message);
 });
 
-spindle.log.info('[SchemaDoctor] Backend initialized and listening for GENERATION_ENDED and MESSAGE_EDITED.');
+spindle.log.info(
+  '[SchemaDoctor] Backend initialized (PRESET_CHANGED, GENERATION_ENDED, MESSAGE_EDITED).'
+);
