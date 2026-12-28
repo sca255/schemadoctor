@@ -16,6 +16,14 @@ export interface SpindleMessageEditedPayload {
   message: SpindleMessage;
 }
 
+export interface SpindleGenerationEndedPayload {
+  generationId: string;
+  chatId: string;
+  messageId?: string;
+  content?: string;
+  error?: string;
+}
+
 export interface SpindleUpdateMessageInput {
   content?: string;
   metadata?: Record<string, unknown>;
@@ -23,6 +31,7 @@ export interface SpindleUpdateMessageInput {
 }
 
 export interface SpindleAPI {
+  on(event: 'GENERATION_ENDED', handler: (payload: SpindleGenerationEndedPayload) => void | Promise<void>): () => void;
   on(event: 'MESSAGE_SENT', handler: (payload: SpindleMessageSentPayload) => void | Promise<void>): () => void;
   on(event: 'MESSAGE_EDITED', handler: (payload: SpindleMessageEditedPayload) => void | Promise<void>): () => void;
   on(event: string, handler: (payload: unknown) => void | Promise<void>): () => void;
