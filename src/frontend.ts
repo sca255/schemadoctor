@@ -76,6 +76,51 @@ const STYLES = `
   font-weight: 600;
   margin: 0;
 }
+.sd-subtabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.25);
+  padding-bottom: 8px;
+}
+.sd-subtab {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 12px;
+  opacity: 0.75;
+}
+.sd-subtab.sd-active {
+  border-color: rgba(127, 127, 127, 0.4);
+  background: rgba(127, 127, 127, 0.18);
+  opacity: 1;
+  font-weight: 600;
+}
+.sd-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sd-hidden {
+  display: none;
+}
+.sd-select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+  font-size: 12px;
+}
+.sd-label {
+  font-size: 11px;
+  opacity: 0.75;
+  margin-bottom: -6px;
+}
 `;
 
 export function setup(ctx: SpindleFrontendContext) {
@@ -106,6 +151,41 @@ export function setup(ctx: SpindleFrontendContext) {
     'Auto-repairs broken inline XML and HTML in assistant responses. Test any snippet below:';
 
   header.append(title, desc);
+
+  const subtabs = document.createElement('div');
+  subtabs.className = 'sd-subtabs';
+
+  const testerTabBtn = document.createElement('button');
+  testerTabBtn.className = 'sd-subtab sd-active';
+  testerTabBtn.type = 'button';
+  testerTabBtn.textContent = 'Tester';
+
+  const charsTabBtn = document.createElement('button');
+  charsTabBtn.className = 'sd-subtab';
+  charsTabBtn.type = 'button';
+  charsTabBtn.textContent = 'Characters';
+
+  subtabs.append(testerTabBtn, charsTabBtn);
+
+  const testerView = document.createElement('div');
+  testerView.className = 'sd-view';
+
+  const charsView = document.createElement('div');
+  charsView.className = 'sd-view sd-hidden';
+
+  testerTabBtn.addEventListener('click', () => {
+    testerTabBtn.classList.add('sd-active');
+    charsTabBtn.classList.remove('sd-active');
+    testerView.classList.remove('sd-hidden');
+    charsView.classList.add('sd-hidden');
+  });
+
+  charsTabBtn.addEventListener('click', () => {
+    charsTabBtn.classList.add('sd-active');
+    testerTabBtn.classList.remove('sd-active');
+    charsView.classList.remove('sd-hidden');
+    testerView.classList.add('sd-hidden');
+  });
 
   const input = document.createElement('textarea');
   input.className = 'sd-textarea';
@@ -231,8 +311,7 @@ export function setup(ctx: SpindleFrontendContext) {
     fixesList.innerHTML = '';
   });
 
-  panel.append(
-    header,
+  testerView.append(
     input,
     actions,
     status,
@@ -244,6 +323,216 @@ export function setup(ctx: SpindleFrontendContext) {
     schemaActions,
     schemaStatus
   );
+
+  // Characters & multiple schemas per character view
+  const CHAR_STORAGE_KEY = 'schema_doctor_char_schemas_v1';
+  type CharacterSchemasMap = Record<string, Record<string, SchemaRegistry>>;
+
+  function loadCharSchemas(): CharacterSchemasMap {
+    try {
+      const raw = localStorage.getItem(CHAR_STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveCharSchemas(data: CharacterSchemasMap) {
+    try {
+      localStorage.setItem(CHAR_STORAGE_KEY, JSON.stringify(data));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  const charSchemas: CharacterSchemasMap = loadCharSchemas();
+
+  const charLabel = document.createElement('label');
+  charLabel.className = 'sd-label';
+  charLabel.textContent = 'Character';
+
+  const charSelect = document.createElement('select');
+  charSelect.className = 'sd-select';
+
+  const charRow = document.createElement('div');
+  charRow.className = 'sd-actions';
+
+  const addCharBtn = document.createElement('button');
+  addCharBtn.className = 'sd-button';
+  addCharBtn.type = 'button';
+  addCharBtn.textContent = '+ Character';
+
+  const addPresetBtn = document.createElement('button');
+  addPresetBtn.className = 'sd-button';
+  addPresetBtn.type = 'button';
+  addPresetBtn.textContent = '+ Schema';
+
+  charRow.append(addCharBtn, addPresetBtn);
+
+  const presetLabel = document.createElement('label');
+  presetLabel.className = 'sd-label';
+  presetLabel.textContent = 'Schema / Preset';
+
+  const presetSelect = document.createElement('select');
+  presetSelect.className = 'sd-select';
+
+  const charSchemaEditor = document.createElement('textarea');
+  charSchemaEditor.className = 'sd-textarea';
+  charSchemaEditor.placeholder = 'Select a character and schema to view or edit its JSON...';
+
+  const charActions = document.createElement('div');
+  charActions.className = 'sd-actions';
+
+  const saveCharSchemaBtn = document.createElement('button');
+  saveCharSchemaBtn.className = 'sd-button';
+  saveCharSchemaBtn.type = 'button';
+  saveCharSchemaBtn.textContent = 'Save Schema';
+
+  const delCharSchemaBtn = document.createElement('button');
+  delCharSchemaBtn.className = 'sd-button';
+  delCharSchemaBtn.type = 'button';
+  delCharSchemaBtn.textContent = 'Delete Schema';
+
+  charActions.append(saveCharSchemaBtn, delCharSchemaBtn);
+
+  const charStatus = document.createElement('div');
+  charStatus.className = 'sd-status';
+
+  function renderPresetOptions(preferred?: string) {
+    const charName = charSelect.value;
+    presetSelect.innerHTML = '';
+    if (!charName || !charSchemas[charName]) {
+      charSchemaEditor.value = '';
+      return;
+    }
+    const presets = Object.keys(charSchemas[charName]);
+    for (const p of presets) {
+      const opt = document.createElement('option');
+      opt.value = p;
+      opt.textContent = p;
+      presetSelect.appendChild(opt);
+    }
+    if (preferred && presets.includes(preferred)) {
+      presetSelect.value = preferred;
+    }
+    const active = presetSelect.value;
+    charSchemaEditor.value = active
+      ? JSON.stringify(charSchemas[charName][active] ?? {}, null, 2)
+      : '';
+  }
+
+  function renderCharOptions(preferredChar?: string, preferredPreset?: string) {
+    const chars = Object.keys(charSchemas);
+    charSelect.innerHTML = '';
+    if (chars.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'No characters yet';
+      charSelect.appendChild(opt);
+      presetSelect.innerHTML = '';
+      charSchemaEditor.value = '';
+      return;
+    }
+    for (const c of chars) {
+      const opt = document.createElement('option');
+      opt.value = c;
+      opt.textContent = c;
+      charSelect.appendChild(opt);
+    }
+    if (preferredChar && chars.includes(preferredChar)) {
+      charSelect.value = preferredChar;
+    }
+    renderPresetOptions(preferredPreset);
+  }
+
+  charSelect.addEventListener('change', () => renderPresetOptions());
+
+  presetSelect.addEventListener('change', () => {
+    const c = charSelect.value;
+    const p = presetSelect.value;
+    charSchemaEditor.value = c && p ? JSON.stringify(charSchemas[c]?.[p] ?? {}, null, 2) : '';
+  });
+
+  addCharBtn.addEventListener('click', () => {
+    const name = window.prompt('Character name:');
+    const trimmed = name?.trim();
+    if (!trimmed) return;
+    if (!charSchemas[trimmed]) {
+      charSchemas[trimmed] = { default: {} };
+      saveCharSchemas(charSchemas);
+    }
+    renderCharOptions(trimmed, 'default');
+    charStatus.textContent = `Selected character "${trimmed}".`;
+  });
+
+  addPresetBtn.addEventListener('click', () => {
+    const charName = charSelect.value;
+    if (!charName || !charSchemas[charName]) {
+      charStatus.textContent = 'Add or select a character first.';
+      return;
+    }
+    const presetName = window.prompt('Schema / preset name:');
+    const trimmed = presetName?.trim();
+    if (!trimmed) return;
+    if (!charSchemas[charName][trimmed]) {
+      charSchemas[charName][trimmed] = {};
+      saveCharSchemas(charSchemas);
+    }
+    renderPresetOptions(trimmed);
+    charStatus.textContent = `Added schema "${trimmed}" to "${charName}".`;
+  });
+
+  saveCharSchemaBtn.addEventListener('click', () => {
+    const charName = charSelect.value;
+    const presetName = presetSelect.value;
+    if (!charName || !presetName || !charSchemas[charName]) {
+      charStatus.textContent = 'Select a character and schema first.';
+      return;
+    }
+    try {
+      const parsed = JSON.parse(charSchemaEditor.value || '{}') as SchemaRegistry;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        charStatus.textContent = 'Schema must be a JSON object.';
+        return;
+      }
+      charSchemas[charName][presetName] = parsed;
+      saveCharSchemas(charSchemas);
+      charSchemaEditor.value = JSON.stringify(parsed, null, 2);
+      charStatus.textContent = `Saved "${presetName}" for "${charName}".`;
+    } catch (err) {
+      charStatus.textContent = `Invalid JSON: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  });
+
+  delCharSchemaBtn.addEventListener('click', () => {
+    const charName = charSelect.value;
+    const presetName = presetSelect.value;
+    if (!charName || !presetName || !charSchemas[charName]) return;
+    delete charSchemas[charName][presetName];
+    if (Object.keys(charSchemas[charName]).length === 0) {
+      delete charSchemas[charName];
+    }
+    saveCharSchemas(charSchemas);
+    renderCharOptions();
+    charStatus.textContent = `Deleted schema "${presetName}" from "${charName}".`;
+  });
+
+  renderCharOptions();
+
+  charsView.append(
+    charLabel,
+    charSelect,
+    charRow,
+    presetLabel,
+    presetSelect,
+    charSchemaEditor,
+    charActions,
+    charStatus
+  );
+
+  panel.append(header, subtabs, testerView, charsView);
   tab.root.appendChild(panel);
 
   return () => {
