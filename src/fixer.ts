@@ -1,3 +1,5 @@
+import { shouldAutoCloseBeforeSibling, type SchemaRegistry } from './schema-store';
+
 /**
  * SchemaDoctor inline XML/HTML repair engine.
  *
@@ -130,7 +132,7 @@ function findFuzzyMatchIndex(stack: string[], lowerClose: string): number {
 /**
  * Repair broken inline XML/HTML schema in a text response.
  */
-export function repairMarkup(input: string): RepairResult {
+export function repairMarkup(input: string, schemas?: SchemaRegistry): RepairResult {
   if (!input || !input.includes('<')) {
     return { fixed: input, changed: false, fixes: [] };
   }
@@ -221,6 +223,21 @@ export function repairMarkup(input: string): RepairResult {
         }
         out.push(canonical);
       } else {
+        if (schemas && stack.length >= 2) {
+          while (
+            stack.length >= 2 &&
+            shouldAutoCloseBeforeSibling(
+              stack[stack.length - 2],
+              stack[stack.length - 1],
+              openName,
+              schemas
+            )
+          ) {
+            const leaf = stack.pop()!;
+            out.push(`</${leaf}>`);
+            fixes.push(`Auto-closed leaf tag <${leaf}> before sibling <${openName}>`);
+          }
+        }
         stack.push(openName);
         out.push(`<${openName}${normalizedAttrs}>`);
       }

@@ -1,4 +1,70 @@
 // @bun
+// src/schema-store.ts
+var TAG_REGEX = /(<!--[\s\S]*?-->)|(<\/\s*([a-zA-Z][a-zA-Z0-9_.:-]*)\s*>)|(<([a-zA-Z][a-zA-Z0-9_.:-]*)((?:\s+[^<>]*)?)(\/?)\s*>)/g;
+function ensureEntry(registry, tag) {
+  const key = tag.toLowerCase();
+  if (!registry[key]) {
+    registry[key] = { children: [], seenAsLeaf: false };
+  }
+  return registry[key];
+}
+function learnSchemas(input, registry) {
+  if (!input || !input.includes("<"))
+    return false;
+  let updated = false;
+  const stack = [];
+  let match;
+  TAG_REGEX.lastIndex = 0;
+  while ((match = TAG_REGEX.exec(input)) !== null) {
+    const [, comment, closingTag, closingName, openingTag, openName, , selfClose] = match;
+    if (comment)
+      continue;
+    if (closingTag && closingName) {
+      const lowerClose = closingName.toLowerCase();
+      const idx = stack.map((s) => s.name.toLowerCase()).lastIndexOf(lowerClose);
+      if (idx === -1)
+        continue;
+      const popped = stack.splice(idx);
+      const node = popped[0];
+      const entry = ensureEntry(registry, node.name);
+      if (!node.hasChildTag && !entry.seenAsLeaf) {
+        entry.seenAsLeaf = true;
+        updated = true;
+      }
+      continue;
+    }
+    if (openingTag && openName) {
+      const parent = stack.length > 0 ? stack[stack.length - 1] : null;
+      if (parent) {
+        parent.hasChildTag = true;
+        const parentEntry = ensureEntry(registry, parent.name);
+        const childKey = openName.toLowerCase();
+        if (!parentEntry.children.includes(childKey)) {
+          parentEntry.children.push(childKey);
+          updated = true;
+        }
+      }
+      if (selfClose !== "/") {
+        stack.push({ name: openName, hasChildTag: false });
+      }
+    }
+  }
+  return updated;
+}
+function shouldAutoCloseBeforeSibling(parentTag, openTag, nextTag, registry) {
+  if (!parentTag)
+    return false;
+  const parentSchema = registry[parentTag.toLowerCase()];
+  if (!parentSchema)
+    return false;
+  const openKey = openTag.toLowerCase();
+  const nextKey = nextTag.toLowerCase();
+  const openSchema = registry[openKey];
+  const isKnownLeaf = openSchema?.seenAsLeaf && !openSchema.children.includes(nextKey);
+  const nextIsSibling = parentSchema.children.includes(nextKey);
+  return Boolean(isKnownLeaf && nextIsSibling);
+}
+
 // src/fixer.ts
 var VOID_ELEMENTS = new Set([
   "area",
@@ -95,7 +161,7 @@ function findFuzzyMatchIndex(stack, lowerClose) {
   }
   return bestIdx;
 }
-function repairMarkup(input) {
+function repairMarkup(input, schemas) {
   if (!input || !input.includes("<")) {
     return { fixed: input, changed: false, fixes: [] };
   }
@@ -165,6 +231,13 @@ function repairMarkup(input) {
         }
         out.push(canonical);
       } else {
+        if (schemas && stack.length >= 2) {
+          while (stack.length >= 2 && shouldAutoCloseBeforeSibling(stack[stack.length - 2], stack[stack.length - 1], openName, schemas)) {
+            const leaf = stack.pop();
+            out.push(`</${leaf}>`);
+            fixes.push(`Auto-closed leaf tag <${leaf}> before sibling <${openName}>`);
+          }
+        }
         stack.push(openName);
         out.push(`<${openName}${normalizedAttrs}>`);
       }
@@ -185,6 +258,7 @@ function repairMarkup(input) {
 
 // src/backend.ts
 var EXTENSION_ID = "schema_doctor";
+var schemas = {};
 function isUserMessage(message) {
   if (typeof message.is_user === "boolean")
     return message.is_user;
@@ -201,7 +275,11 @@ async function handleMessage(chatId, message) {
     return;
   if (alreadyProcessed(message, message.content))
     return;
-  const result = repairMarkup(message.content);
+  const result = repairMarkup(message.content, schemas);
+  const learned = learnSchemas(result.fixed, schemas);
+  if (learned) {
+    spindle.log.info("[SchemaDoctor] Updated learned schema registry.");
+  }
   if (!result.changed)
     return;
   try {

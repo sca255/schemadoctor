@@ -1,7 +1,9 @@
 import { repairMarkup } from './fixer';
+import { learnSchemas, type SchemaRegistry } from './schema-store';
 import type { SpindleMessage } from './types';
 
 const EXTENSION_ID = 'schema_doctor';
+const schemas: SchemaRegistry = {};
 
 function isUserMessage(message: SpindleMessage): boolean {
   if (typeof message.is_user === 'boolean') return message.is_user;
@@ -18,7 +20,12 @@ async function handleMessage(chatId: string, message: SpindleMessage): Promise<v
   if (isUserMessage(message)) return;
   if (alreadyProcessed(message, message.content)) return;
 
-  const result = repairMarkup(message.content);
+  const result = repairMarkup(message.content, schemas);
+  // Learn any new schemas or optional subtags from the repaired message
+  const learned = learnSchemas(result.fixed, schemas);
+  if (learned) {
+    spindle.log.info('[SchemaDoctor] Updated learned schema registry.');
+  }
   if (!result.changed) return;
 
   try {

@@ -1,3 +1,18 @@
+// src/schema-store.ts
+function shouldAutoCloseBeforeSibling(parentTag, openTag, nextTag, registry) {
+  if (!parentTag)
+    return false;
+  const parentSchema = registry[parentTag.toLowerCase()];
+  if (!parentSchema)
+    return false;
+  const openKey = openTag.toLowerCase();
+  const nextKey = nextTag.toLowerCase();
+  const openSchema = registry[openKey];
+  const isKnownLeaf = openSchema?.seenAsLeaf && !openSchema.children.includes(nextKey);
+  const nextIsSibling = parentSchema.children.includes(nextKey);
+  return Boolean(isKnownLeaf && nextIsSibling);
+}
+
 // src/fixer.ts
 var VOID_ELEMENTS = new Set([
   "area",
@@ -94,7 +109,7 @@ function findFuzzyMatchIndex(stack, lowerClose) {
   }
   return bestIdx;
 }
-function repairMarkup(input) {
+function repairMarkup(input, schemas) {
   if (!input || !input.includes("<")) {
     return { fixed: input, changed: false, fixes: [] };
   }
@@ -164,6 +179,13 @@ function repairMarkup(input) {
         }
         out.push(canonical);
       } else {
+        if (schemas && stack.length >= 2) {
+          while (stack.length >= 2 && shouldAutoCloseBeforeSibling(stack[stack.length - 2], stack[stack.length - 1], openName, schemas)) {
+            const leaf = stack.pop();
+            out.push(`</${leaf}>`);
+            fixes.push(`Auto-closed leaf tag <${leaf}> before sibling <${openName}>`);
+          }
+        }
         stack.push(openName);
         out.push(`<${openName}${normalizedAttrs}>`);
       }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { repairMarkup } from '../src/fixer';
+import { learnSchemas, type SchemaRegistry } from '../src/schema-store';
 
 describe('repairMarkup', () => {
   test('leaves valid XML/HTML unchanged', () => {
@@ -63,6 +64,19 @@ describe('repairMarkup', () => {
     const result = repairMarkup(input);
     expect(result.changed).toBe(true);
     expect(result.fixed).toBe('<status>Active</status> and more text');
+  });
+
+  test('learns schemas and auto-closes accidentally nested leaf sibling tags', () => {
+    const schemas: SchemaRegistry = {};
+    const validSample = `<sc-cast><sc-char><name>A</name><role>wife</role><mood>happy</mood><attire>dress</attire><goal>talk</goal><place>room</place><doing>sitting</doing></sc-char></sc-cast>`;
+    expect(learnSchemas(validSample, schemas)).toBe(true);
+
+    const broken = `<sc-cast>\n<sc-char><name>Lisbet</name><role>wife<mood>Desperate</mood><attire>Naked</attire><goal>More sex</goal><place>On mattress</place><doing>Arching back</doing></role></sc-char>\n</sc-cast>`;
+    const result = repairMarkup(broken, schemas);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toBe(
+      `<sc-cast>\n<sc-char><name>Lisbet</name><role>wife</role><mood>Desperate</mood><attire>Naked</attire><goal>More sex</goal><place>On mattress</place><doing>Arching back</doing></sc-char>\n</sc-cast>`
+    );
   });
 
   test('is idempotent', () => {
