@@ -49,12 +49,8 @@ spindle.on('GENERATION_ENDED', async (payload) => {
   });
 });
 
-spindle.on('MESSAGE_SENT', async (payload) => {
-  await handleMessage(payload.chatId, payload.message);
-});
-
 spindle.on('MESSAGE_EDITED', async (payload) => {
   await handleMessage(payload.chatId, payload.message);
 });
 
-spindle.log.info('[SchemaDoctor] Backend initialized and listening for GENERATION_ENDED, MESSAGE_SENT, and MESSAGE_EDITED.');
+spindle.log.info('[SchemaDoctor] Backend initialized and listening for GENERATION_ENDED and MESSAGE_EDITED.');
