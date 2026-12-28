@@ -1,56 +1,5 @@
 // @bun
 // src/schema-store.ts
-var TAG_REGEX = /(<!--[\s\S]*?-->)|(<\/\s*([a-zA-Z][a-zA-Z0-9_.:-]*)\s*>)|(<([a-zA-Z][a-zA-Z0-9_.:-]*)((?:\s+[^<>]*)?)(\/?)\s*>)/g;
-function ensureEntry(registry, tag) {
-  const key = tag.toLowerCase();
-  if (!registry[key]) {
-    registry[key] = { children: [], seenAsLeaf: false };
-  }
-  return registry[key];
-}
-function learnSchemas(input, registry) {
-  if (!input || !input.includes("<"))
-    return false;
-  let updated = false;
-  const stack = [];
-  let match;
-  TAG_REGEX.lastIndex = 0;
-  while ((match = TAG_REGEX.exec(input)) !== null) {
-    const [, comment, closingTag, closingName, openingTag, openName, , selfClose] = match;
-    if (comment)
-      continue;
-    if (closingTag && closingName) {
-      const lowerClose = closingName.toLowerCase();
-      const idx = stack.map((s) => s.name.toLowerCase()).lastIndexOf(lowerClose);
-      if (idx === -1)
-        continue;
-      const popped = stack.splice(idx);
-      const node = popped[0];
-      const entry = ensureEntry(registry, node.name);
-      if (!node.hasChildTag && !entry.seenAsLeaf) {
-        entry.seenAsLeaf = true;
-        updated = true;
-      }
-      continue;
-    }
-    if (openingTag && openName) {
-      const parent = stack.length > 0 ? stack[stack.length - 1] : null;
-      if (parent) {
-        parent.hasChildTag = true;
-        const parentEntry = ensureEntry(registry, parent.name);
-        const childKey = openName.toLowerCase();
-        if (!parentEntry.children.includes(childKey)) {
-          parentEntry.children.push(childKey);
-          updated = true;
-        }
-      }
-      if (selfClose !== "/") {
-        stack.push({ name: openName, hasChildTag: false });
-      }
-    }
-  }
-  return updated;
-}
 function shouldAutoCloseBeforeSibling(parentTag, openTag, nextTag, registry) {
   if (!parentTag)
     return false;
@@ -256,16 +205,57 @@ function repairMarkup(input, schemas) {
   return { fixed, changed, fixes };
 }
 
+// src/threadbare-preset.ts
+var THREADBARE_SCHEMA = {
+  scenecard: { children: ["sc-scene", "sc-user", "sc-cast", "sc-stella"], seenAsLeaf: false },
+  "sc-scene": { children: ["time", "location", "mood"], seenAsLeaf: false },
+  time: { children: [], seenAsLeaf: true },
+  location: { children: [], seenAsLeaf: true },
+  mood: { children: [], seenAsLeaf: true },
+  "sc-user": { children: ["attire", "place", "doing"], seenAsLeaf: false },
+  attire: { children: [], seenAsLeaf: true },
+  place: { children: [], seenAsLeaf: true },
+  doing: { children: [], seenAsLeaf: true },
+  "sc-cast": { children: ["sc-char"], seenAsLeaf: false },
+  "sc-char": {
+    children: ["name", "role", "mood", "attire", "goal", "place", "doing"],
+    seenAsLeaf: false
+  },
+  name: { children: [], seenAsLeaf: true },
+  role: { children: [], seenAsLeaf: true },
+  goal: { children: [], seenAsLeaf: true },
+  "sc-stella": { children: [], seenAsLeaf: true },
+  adventurecard: { children: ["location", "moment", "title", "prompt", "opt"], seenAsLeaf: false },
+  moment: { children: [], seenAsLeaf: true },
+  title: { children: [], seenAsLeaf: true },
+  prompt: { children: [], seenAsLeaf: true },
+  opt: { children: ["align", "action", "stakes", "heat", "have", "req"], seenAsLeaf: false },
+  align: { children: [], seenAsLeaf: true },
+  action: { children: [], seenAsLeaf: true },
+  stakes: { children: [], seenAsLeaf: true },
+  heat: { children: [], seenAsLeaf: true },
+  have: { children: [], seenAsLeaf: true },
+  req: { children: [], seenAsLeaf: true }
+};
+
 // src/backend.ts
 var EXTENSION_ID = "schema_doctor";
 var STORAGE_KEY = "schema_doctor_presets_v2.json";
 var DEFAULT_PRESET = "default";
-var presets = { [DEFAULT_PRESET]: {} };
+var presets = {
+  [DEFAULT_PRESET]: {},
+  threadbare: structuredClone(THREADBARE_SCHEMA)
+};
 var activePreset = DEFAULT_PRESET;
-var presetLinks = {};
+var presetLinks = {
+  threadbare: "threadbare"
+};
 function ensureDefaultPreset() {
   if (!presets[DEFAULT_PRESET]) {
     presets[DEFAULT_PRESET] = {};
+  }
+  if (!presets.threadbare) {
+    presets.threadbare = structuredClone(THREADBARE_SCHEMA);
   }
   if (!presets[activePreset]) {
     activePreset = DEFAULT_PRESET;
@@ -331,12 +321,6 @@ async function handleMessage(chatId, message) {
     return;
   const activeSchema = getActiveSchema();
   const result = repairMarkup(message.content, activeSchema);
-  const learned = learnSchemas(result.fixed, activeSchema);
-  if (learned) {
-    await saveState();
-    sendStateToFrontend();
-    spindle.log.info(`[SchemaDoctor] Auto-saved learned schema updates to preset "${activePreset}".`);
-  }
   if (!result.changed)
     return;
   try {

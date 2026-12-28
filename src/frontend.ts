@@ -1,5 +1,6 @@
 import { repairMarkup } from './fixer';
 import { learnSchemas, type SchemaRegistry } from './schema-store';
+import { THREADBARE_SCHEMA } from './threadbare-preset';
 import type { SpindleFrontendContext } from './types';
 
 const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg>`;
@@ -328,9 +329,14 @@ export function setup(ctx: SpindleFrontendContext) {
   const PRESET_STORAGE_KEY = 'schema_doctor_presets_v2';
   const DEFAULT_PRESET = 'default';
 
-  let presets: Record<string, SchemaRegistry> = { [DEFAULT_PRESET]: {} };
+  let presets: Record<string, SchemaRegistry> = {
+    [DEFAULT_PRESET]: {},
+    threadbare: structuredClone(THREADBARE_SCHEMA),
+  };
   let activePreset = DEFAULT_PRESET;
-  let presetLinks: Record<string, string> = {};
+  let presetLinks: Record<string, string> = {
+    threadbare: 'threadbare',
+  };
 
   function loadLocalPresets() {
     try {

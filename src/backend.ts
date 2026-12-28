@@ -1,5 +1,6 @@
 import { repairMarkup } from './fixer';
-import { learnSchemas, type SchemaRegistry } from './schema-store';
+import type { SchemaRegistry } from './schema-store';
+import { THREADBARE_SCHEMA } from './threadbare-preset';
 import type { SpindleMessage, SpindlePresetChangedPayload } from './types';
 
 const EXTENSION_ID = 'schema_doctor';
@@ -13,13 +14,21 @@ interface PersistedState {
   presetLinks: Record<string, string>;
 }
 
-let presets: Record<string, SchemaRegistry> = { [DEFAULT_PRESET]: {} };
+let presets: Record<string, SchemaRegistry> = {
+  [DEFAULT_PRESET]: {},
+  threadbare: structuredClone(THREADBARE_SCHEMA),
+};
 let activePreset = DEFAULT_PRESET;
-let presetLinks: Record<string, string> = {};
+let presetLinks: Record<string, string> = {
+  threadbare: 'threadbare',
+};
 
 function ensureDefaultPreset(): void {
   if (!presets[DEFAULT_PRESET]) {
     presets[DEFAULT_PRESET] = {};
+  }
+  if (!presets.threadbare) {
+    presets.threadbare = structuredClone(THREADBARE_SCHEMA);
   }
   if (!presets[activePreset]) {
     activePreset = DEFAULT_PRESET;
@@ -96,15 +105,6 @@ async function handleMessage(chatId: string, message: SpindleMessage): Promise<v
 
   const activeSchema = getActiveSchema();
   const result = repairMarkup(message.content, activeSchema);
-  const learned = learnSchemas(result.fixed, activeSchema);
-
-  if (learned) {
-    await saveState();
-    sendStateToFrontend();
-    spindle.log.info(
-      `[SchemaDoctor] Auto-saved learned schema updates to preset "${activePreset}".`
-    );
-  }
 
   if (!result.changed) return;
 

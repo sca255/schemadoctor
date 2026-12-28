@@ -255,6 +255,39 @@ function repairMarkup(input, schemas) {
   return { fixed, changed, fixes };
 }
 
+// src/threadbare-preset.ts
+var THREADBARE_SCHEMA = {
+  scenecard: { children: ["sc-scene", "sc-user", "sc-cast", "sc-stella"], seenAsLeaf: false },
+  "sc-scene": { children: ["time", "location", "mood"], seenAsLeaf: false },
+  time: { children: [], seenAsLeaf: true },
+  location: { children: [], seenAsLeaf: true },
+  mood: { children: [], seenAsLeaf: true },
+  "sc-user": { children: ["attire", "place", "doing"], seenAsLeaf: false },
+  attire: { children: [], seenAsLeaf: true },
+  place: { children: [], seenAsLeaf: true },
+  doing: { children: [], seenAsLeaf: true },
+  "sc-cast": { children: ["sc-char"], seenAsLeaf: false },
+  "sc-char": {
+    children: ["name", "role", "mood", "attire", "goal", "place", "doing"],
+    seenAsLeaf: false
+  },
+  name: { children: [], seenAsLeaf: true },
+  role: { children: [], seenAsLeaf: true },
+  goal: { children: [], seenAsLeaf: true },
+  "sc-stella": { children: [], seenAsLeaf: true },
+  adventurecard: { children: ["location", "moment", "title", "prompt", "opt"], seenAsLeaf: false },
+  moment: { children: [], seenAsLeaf: true },
+  title: { children: [], seenAsLeaf: true },
+  prompt: { children: [], seenAsLeaf: true },
+  opt: { children: ["align", "action", "stakes", "heat", "have", "req"], seenAsLeaf: false },
+  align: { children: [], seenAsLeaf: true },
+  action: { children: [], seenAsLeaf: true },
+  stakes: { children: [], seenAsLeaf: true },
+  heat: { children: [], seenAsLeaf: true },
+  have: { children: [], seenAsLeaf: true },
+  req: { children: [], seenAsLeaf: true }
+};
+
 // src/frontend.ts
 var ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg>`;
 var STYLES = `
@@ -524,9 +557,14 @@ function setup(ctx) {
   testerView.append(input, actions, status, output, fixesList, divider, schemaTitle, schemaEditor, schemaActions, schemaStatus);
   const PRESET_STORAGE_KEY = "schema_doctor_presets_v2";
   const DEFAULT_PRESET = "default";
-  let presets = { [DEFAULT_PRESET]: {} };
+  let presets = {
+    [DEFAULT_PRESET]: {},
+    threadbare: structuredClone(THREADBARE_SCHEMA)
+  };
   let activePreset = DEFAULT_PRESET;
-  let presetLinks = {};
+  let presetLinks = {
+    threadbare: "threadbare"
+  };
   function loadLocalPresets() {
     try {
       const raw = localStorage.getItem(PRESET_STORAGE_KEY);
