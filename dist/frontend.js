@@ -1,4 +1,55 @@
 // src/schema-store.ts
+var TAG_REGEX = /(<!--[\s\S]*?-->)|(<\/\s*([a-zA-Z][a-zA-Z0-9_.:-]*)\s*>)|(<([a-zA-Z][a-zA-Z0-9_.:-]*)((?:\s+[^<>]*)?)(\/?)\s*>)/g;
+function ensureEntry(registry, tag) {
+  const key = tag.toLowerCase();
+  if (!registry[key]) {
+    registry[key] = { children: [], seenAsLeaf: false };
+  }
+  return registry[key];
+}
+function learnSchemas(input, registry) {
+  if (!input || !input.includes("<"))
+    return false;
+  let updated = false;
+  const stack = [];
+  let match;
+  TAG_REGEX.lastIndex = 0;
+  while ((match = TAG_REGEX.exec(input)) !== null) {
+    const [, comment, closingTag, closingName, openingTag, openName, , selfClose] = match;
+    if (comment)
+      continue;
+    if (closingTag && closingName) {
+      const lowerClose = closingName.toLowerCase();
+      const idx = stack.map((s) => s.name.toLowerCase()).lastIndexOf(lowerClose);
+      if (idx === -1)
+        continue;
+      const popped = stack.splice(idx);
+      const node = popped[0];
+      const entry = ensureEntry(registry, node.name);
+      if (!node.hasChildTag && !entry.seenAsLeaf) {
+        entry.seenAsLeaf = true;
+        updated = true;
+      }
+      continue;
+    }
+    if (openingTag && openName) {
+      const parent = stack.length > 0 ? stack[stack.length - 1] : null;
+      if (parent) {
+        parent.hasChildTag = true;
+        const parentEntry = ensureEntry(registry, parent.name);
+        const childKey = openName.toLowerCase();
+        if (!parentEntry.children.includes(childKey)) {
+          parentEntry.children.push(childKey);
+          updated = true;
+        }
+      }
+      if (selfClose !== "/") {
+        stack.push({ name: openName, hasChildTag: false });
+      }
+    }
+  }
+  return updated;
+}
 function shouldAutoCloseBeforeSibling(parentTag, openTag, nextTag, registry) {
   if (!parentTag)
     return false;
@@ -268,6 +319,16 @@ var STYLES = `
   font-size: 12px;
   opacity: 0.85;
 }
+.sd-divider {
+  border: 0;
+  border-top: 1px solid rgba(127, 127, 127, 0.25);
+  margin: 4px 0;
+}
+.sd-subtitle {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0;
+}
 `;
 function setup(ctx) {
   const removeStyle = ctx.dom.addStyle(STYLES);
@@ -312,8 +373,63 @@ function setup(ctx) {
   output.placeholder = "Repaired output will appear here...";
   const fixesList = document.createElement("ul");
   fixesList.className = "sd-fixes";
+  const divider = document.createElement("hr");
+  divider.className = "sd-divider";
+  const schemaTitle = document.createElement("h4");
+  schemaTitle.className = "sd-subtitle";
+  schemaTitle.textContent = "Schema Editor (JSON)";
+  const schemaRegistry = {};
+  const schemaEditor = document.createElement("textarea");
+  schemaEditor.className = "sd-textarea";
+  schemaEditor.placeholder = `{
+  "sc-char": { "children": ["name", "role", "mood"], "seenAsLeaf": false }
+}`;
+  schemaEditor.value = JSON.stringify(schemaRegistry, null, 2);
+  const schemaActions = document.createElement("div");
+  schemaActions.className = "sd-actions";
+  const applySchemaBtn = document.createElement("button");
+  applySchemaBtn.className = "sd-button";
+  applySchemaBtn.type = "button";
+  applySchemaBtn.textContent = "Apply Schema";
+  const learnSchemaBtn = document.createElement("button");
+  learnSchemaBtn.className = "sd-button";
+  learnSchemaBtn.type = "button";
+  learnSchemaBtn.textContent = "Learn from Input";
+  schemaActions.append(applySchemaBtn, learnSchemaBtn);
+  const schemaStatus = document.createElement("div");
+  schemaStatus.className = "sd-status";
+  function replaceRegistry(next) {
+    for (const key of Object.keys(schemaRegistry)) {
+      delete schemaRegistry[key];
+    }
+    for (const [key, value] of Object.entries(next)) {
+      schemaRegistry[key.toLowerCase()] = {
+        children: Array.isArray(value?.children) ? value.children.map((c) => String(c).toLowerCase()) : [],
+        seenAsLeaf: Boolean(value?.seenAsLeaf)
+      };
+    }
+  }
+  applySchemaBtn.addEventListener("click", () => {
+    try {
+      const parsed = JSON.parse(schemaEditor.value || "{}");
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        schemaStatus.textContent = "Schema must be a JSON object.";
+        return;
+      }
+      replaceRegistry(parsed);
+      schemaEditor.value = JSON.stringify(schemaRegistry, null, 2);
+      schemaStatus.textContent = `Applied ${Object.keys(schemaRegistry).length} tag schema(s).`;
+    } catch (err) {
+      schemaStatus.textContent = `Invalid JSON: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  });
+  learnSchemaBtn.addEventListener("click", () => {
+    const updated = learnSchemas(input.value, schemaRegistry);
+    schemaEditor.value = JSON.stringify(schemaRegistry, null, 2);
+    schemaStatus.textContent = updated ? `Learned/updated ${Object.keys(schemaRegistry).length} tag schema(s) from input.` : "No new tags or subtags found in input.";
+  });
   repairBtn.addEventListener("click", () => {
-    const result = repairMarkup(input.value);
+    const result = repairMarkup(input.value, schemaRegistry);
     output.value = result.fixed;
     fixesList.innerHTML = "";
     if (!result.changed) {
@@ -333,7 +449,7 @@ function setup(ctx) {
     status.textContent = "";
     fixesList.innerHTML = "";
   });
-  panel.append(header, input, actions, status, output, fixesList);
+  panel.append(header, input, actions, status, output, fixesList, divider, schemaTitle, schemaEditor, schemaActions, schemaStatus);
   tab.root.appendChild(panel);
   return () => {
     removeStyle();

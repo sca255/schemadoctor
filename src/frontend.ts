@@ -1,4 +1,5 @@
 import { repairMarkup } from './fixer';
+import { learnSchemas, type SchemaRegistry } from './schema-store';
 import type { SpindleFrontendContext } from './types';
 
 const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg>`;
@@ -65,6 +66,16 @@ const STYLES = `
   font-size: 12px;
   opacity: 0.85;
 }
+.sd-divider {
+  border: 0;
+  border-top: 1px solid rgba(127, 127, 127, 0.25);
+  margin: 4px 0;
+}
+.sd-subtitle {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0;
+}
 `;
 
 export function setup(ctx: SpindleFrontendContext) {
@@ -126,8 +137,77 @@ export function setup(ctx: SpindleFrontendContext) {
   const fixesList = document.createElement('ul');
   fixesList.className = 'sd-fixes';
 
+  const divider = document.createElement('hr');
+  divider.className = 'sd-divider';
+
+  const schemaTitle = document.createElement('h4');
+  schemaTitle.className = 'sd-subtitle';
+  schemaTitle.textContent = 'Schema Editor (JSON)';
+
+  const schemaRegistry: SchemaRegistry = {};
+
+  const schemaEditor = document.createElement('textarea');
+  schemaEditor.className = 'sd-textarea';
+  schemaEditor.placeholder = '{\n  "sc-char": { "children": ["name", "role", "mood"], "seenAsLeaf": false }\n}';
+  schemaEditor.value = JSON.stringify(schemaRegistry, null, 2);
+
+  const schemaActions = document.createElement('div');
+  schemaActions.className = 'sd-actions';
+
+  const applySchemaBtn = document.createElement('button');
+  applySchemaBtn.className = 'sd-button';
+  applySchemaBtn.type = 'button';
+  applySchemaBtn.textContent = 'Apply Schema';
+
+  const learnSchemaBtn = document.createElement('button');
+  learnSchemaBtn.className = 'sd-button';
+  learnSchemaBtn.type = 'button';
+  learnSchemaBtn.textContent = 'Learn from Input';
+
+  schemaActions.append(applySchemaBtn, learnSchemaBtn);
+
+  const schemaStatus = document.createElement('div');
+  schemaStatus.className = 'sd-status';
+
+  function replaceRegistry(next: SchemaRegistry) {
+    for (const key of Object.keys(schemaRegistry)) {
+      delete schemaRegistry[key];
+    }
+    for (const [key, value] of Object.entries(next)) {
+      schemaRegistry[key.toLowerCase()] = {
+        children: Array.isArray(value?.children)
+          ? value.children.map((c) => String(c).toLowerCase())
+          : [],
+        seenAsLeaf: Boolean(value?.seenAsLeaf),
+      };
+    }
+  }
+
+  applySchemaBtn.addEventListener('click', () => {
+    try {
+      const parsed = JSON.parse(schemaEditor.value || '{}') as SchemaRegistry;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        schemaStatus.textContent = 'Schema must be a JSON object.';
+        return;
+      }
+      replaceRegistry(parsed);
+      schemaEditor.value = JSON.stringify(schemaRegistry, null, 2);
+      schemaStatus.textContent = `Applied ${Object.keys(schemaRegistry).length} tag schema(s).`;
+    } catch (err) {
+      schemaStatus.textContent = `Invalid JSON: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  });
+
+  learnSchemaBtn.addEventListener('click', () => {
+    const updated = learnSchemas(input.value, schemaRegistry);
+    schemaEditor.value = JSON.stringify(schemaRegistry, null, 2);
+    schemaStatus.textContent = updated
+      ? `Learned/updated ${Object.keys(schemaRegistry).length} tag schema(s) from input.`
+      : 'No new tags or subtags found in input.';
+  });
+
   repairBtn.addEventListener('click', () => {
-    const result = repairMarkup(input.value);
+    const result = repairMarkup(input.value, schemaRegistry);
     output.value = result.fixed;
     fixesList.innerHTML = '';
 
@@ -151,7 +231,19 @@ export function setup(ctx: SpindleFrontendContext) {
     fixesList.innerHTML = '';
   });
 
-  panel.append(header, input, actions, status, output, fixesList);
+  panel.append(
+    header,
+    input,
+    actions,
+    status,
+    output,
+    fixesList,
+    divider,
+    schemaTitle,
+    schemaEditor,
+    schemaActions,
+    schemaStatus
+  );
   tab.root.appendChild(panel);
 
   return () => {
