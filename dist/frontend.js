@@ -670,6 +670,12 @@ function setup(ctx) {
       }
       charSchemas[charName][presetName] = parsed;
       saveCharSchemas(charSchemas);
+      ctx.sendToBackend?.({
+        type: "save_character_schema",
+        character: charName,
+        preset: presetName,
+        schema: parsed
+      });
       charSchemaEditor.value = JSON.stringify(parsed, null, 2);
       charStatus.textContent = `Saved "${presetName}" for "${charName}".`;
     } catch (err) {
@@ -686,14 +692,41 @@ function setup(ctx) {
       delete charSchemas[charName];
     }
     saveCharSchemas(charSchemas);
+    ctx.sendToBackend?.({
+      type: "delete_character_schema",
+      character: charName,
+      preset: presetName
+    });
     renderCharOptions();
     charStatus.textContent = `Deleted schema "${presetName}" from "${charName}".`;
   });
   renderCharOptions();
+  const unsubBackend = ctx.onBackendMessage?.((raw) => {
+    const msg = raw;
+    if (!msg || msg.type !== "schemas_updated")
+      return;
+    if (msg.schemas && typeof msg.schemas === "object") {
+      replaceRegistry(msg.schemas);
+      schemaEditor.value = JSON.stringify(schemaRegistry, null, 2);
+    }
+    if (msg.characterSchemas && typeof msg.characterSchemas === "object") {
+      const prevChar = charSelect.value;
+      const prevPreset = presetSelect.value;
+      for (const k of Object.keys(charSchemas)) {
+        delete charSchemas[k];
+      }
+      Object.assign(charSchemas, msg.characterSchemas);
+      saveCharSchemas(charSchemas);
+      renderCharOptions(prevChar, prevPreset);
+      charStatus.textContent = "Synced auto-saved schemas from backend.";
+    }
+  });
+  ctx.sendToBackend?.({ type: "get_schemas" });
   charsView.append(charLabel, charSelect, charRow, presetLabel, presetSelect, charSchemaEditor, charActions, charStatus);
   panel.append(header, subtabs, testerView, charsView);
   tab.root.appendChild(panel);
   return () => {
+    unsubBackend?.();
     removeStyle();
     ctx.dom.cleanup();
   };

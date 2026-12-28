@@ -30,6 +30,11 @@ export interface SpindleUpdateMessageInput {
   ownMetadata?: Record<string, unknown> | null;
 }
 
+export interface SpindleStorageAPI {
+  getJson<T>(key: string, options?: { fallback?: T }): Promise<T>;
+  setJson(key: string, value: unknown): Promise<void>;
+}
+
 export interface SpindleAPI {
   on(event: 'GENERATION_ENDED', handler: (payload: SpindleGenerationEndedPayload) => void | Promise<void>): () => void;
   on(event: 'MESSAGE_SENT', handler: (payload: SpindleMessageSentPayload) => void | Promise<void>): () => void;
@@ -39,6 +44,9 @@ export interface SpindleAPI {
     getMessages(chatId: string, options?: { limit?: number }): Promise<SpindleMessage[]>;
     updateMessage(chatId: string, messageId: string, updates: SpindleUpdateMessageInput): Promise<void>;
   };
+  storage?: SpindleStorageAPI;
+  sendToFrontend?: (payload: unknown, userId?: string) => void;
+  onFrontendMessage?: (handler: (payload: unknown, userId?: string) => void | Promise<void>) => () => void;
   log: {
     info(message: string, ...args: unknown[]): void;
     warn(message: string, ...args: unknown[]): void;
@@ -58,6 +66,8 @@ export interface SpindleFrontendContext {
     addStyle(css: string): () => void;
     cleanup(): void;
   };
+  sendToBackend?: (payload: unknown) => void;
+  onBackendMessage?: (handler: (payload: unknown) => void) => () => void;
   ui: {
     registerDrawerTab(options: {
       id: string;

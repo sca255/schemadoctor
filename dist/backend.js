@@ -258,7 +258,42 @@ function repairMarkup(input, schemas) {
 
 // src/backend.ts
 var EXTENSION_ID = "schema_doctor";
+var STORAGE_KEY = "schema_doctor_state.json";
 var schemas = {};
+var characterSchemas = {};
+async function loadState() {
+  if (!spindle.storage)
+    return;
+  try {
+    const saved = await spindle.storage.getJson(STORAGE_KEY, {
+      fallback: { schemas: {}, characterSchemas: {} }
+    });
+    if (saved && typeof saved === "object") {
+      schemas = saved.schemas && typeof saved.schemas === "object" ? saved.schemas : {};
+      characterSchemas = saved.characterSchemas && typeof saved.characterSchemas === "object" ? saved.characterSchemas : {};
+    }
+  } catch (err) {
+    spindle.log.error("[SchemaDoctor] Failed to load persisted schemas:", err);
+  }
+}
+async function saveState() {
+  if (!spindle.storage)
+    return;
+  try {
+    await spindle.storage.setJson(STORAGE_KEY, { schemas, characterSchemas });
+  } catch (err) {
+    spindle.log.error("[SchemaDoctor] Failed to persist schemas:", err);
+  }
+}
+function sendSchemasToFrontend(userId) {
+  if (!spindle.sendToFrontend)
+    return;
+  spindle.sendToFrontend({
+    type: "schemas_updated",
+    schemas,
+    characterSchemas
+  }, userId);
+}
 function isUserMessage(message) {
   if (typeof message.is_user === "boolean")
     return message.is_user;
@@ -276,9 +311,16 @@ async function handleMessage(chatId, message) {
   if (alreadyProcessed(message, message.content))
     return;
   const result = repairMarkup(message.content, schemas);
-  const learned = learnSchemas(result.fixed, schemas);
-  if (learned) {
-    spindle.log.info("[SchemaDoctor] Updated learned schema registry.");
+  const learnedGlobal = learnSchemas(result.fixed, schemas);
+  const chatBucket = `chat:${chatId}`;
+  if (!characterSchemas[chatBucket]) {
+    characterSchemas[chatBucket] = { auto: {} };
+  }
+  const learnedChat = learnSchemas(result.fixed, characterSchemas[chatBucket].auto);
+  if (learnedGlobal || learnedChat) {
+    await saveState();
+    sendSchemasToFrontend();
+    spindle.log.info(`[SchemaDoctor] Auto-saved learned schema updates for chat ${chatId}.`);
   }
   if (!result.changed)
     return;
@@ -296,6 +338,37 @@ async function handleMessage(chatId, message) {
   } catch (err) {
     spindle.log.error(`[SchemaDoctor] Failed to update message ${message.id}:`, err);
   }
+}
+loadState();
+if (spindle.onFrontendMessage) {
+  spindle.onFrontendMessage(async (raw, userId) => {
+    const msg = raw;
+    if (!msg || typeof msg !== "object")
+      return;
+    if (msg.type === "get_schemas") {
+      sendSchemasToFrontend(userId);
+      return;
+    }
+    if (msg.type === "save_character_schema" && typeof msg.character === "string" && typeof msg.preset === "string" && msg.schema && typeof msg.schema === "object") {
+      if (!characterSchemas[msg.character]) {
+        characterSchemas[msg.character] = {};
+      }
+      characterSchemas[msg.character][msg.preset] = msg.schema;
+      await saveState();
+      sendSchemasToFrontend(userId);
+      return;
+    }
+    if (msg.type === "delete_character_schema" && typeof msg.character === "string" && typeof msg.preset === "string") {
+      if (characterSchemas[msg.character]) {
+        delete characterSchemas[msg.character][msg.preset];
+        if (Object.keys(characterSchemas[msg.character]).length === 0) {
+          delete characterSchemas[msg.character];
+        }
+        await saveState();
+        sendSchemasToFrontend(userId);
+      }
+    }
+  });
 }
 spindle.on("GENERATION_ENDED", async (payload) => {
   if (payload.error || !payload.messageId || !payload.content)
