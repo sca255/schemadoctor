@@ -1,0 +1,14 @@
+{
+  "version": "1.0.0",
+  "name": "SchemaDoctor",
+  "identifier": "schema_doctor",
+  "author": "SchemaDoctor",
+  "description": "Automatically detects and repairs broken inline XML and HTML schemas in LLM responses (unclosed tags, mismatched nesting, unquoted attributes, stray closing tags, and wrong-case closing tags).",
+  "permissions": [
+    "chat_mutation",
+    "generation"
+  ],
+  "entry_backend": "dist/backend.js",
+  "entry_frontend": "dist/frontend.js",
+  "minimum_lumiverse_version": "0.1.0"
+}

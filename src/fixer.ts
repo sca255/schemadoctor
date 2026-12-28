@@ -1,0 +1,246 @@
+/**
+ * SchemaDoctor inline XML/HTML repair engine.
+ *
+ * Repairs common LLM-generated inline markup errors while leaving
+ * fenced code blocks (```...```) and inline code (`...`) untouched.
+ */
+
+export interface RepairResult {
+  fixed: string;
+  changed: boolean;
+  fixes: string[];
+}
+
+const VOID_ELEMENTS = new Set([
+  'area',
+  'base',
+  'br',
+  'col',
+  'embed',
+  'hr',
+  'img',
+  'input',
+  'link',
+  'meta',
+  'param',
+  'source',
+  'track',
+  'wbr',
+]);
+
+interface ProtectedSpan {
+  placeholder: string;
+  original: string;
+}
+
+function protectCodeSpans(input: string): { text: string; spans: ProtectedSpan[] } {
+  const spans: ProtectedSpan[] = [];
+  let idx = 0;
+
+  // Fenced code blocks first, then inline code spans
+  const pattern = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)/g;
+  const text = input.replace(pattern, (match) => {
+    const placeholder = `\u0000SD_CODE_${idx++}\u0000`;
+    spans.push({ placeholder, original: match });
+    return placeholder;
+  });
+
+  return { text, spans };
+}
+
+function restoreCodeSpans(text: string, spans: ProtectedSpan[]): string {
+  let result = text;
+  for (const { placeholder, original } of spans) {
+    result = result.replace(placeholder, original);
+  }
+  return result;
+}
+
+function normalizeAttributes(rawAttrs: string, fixes: string[], tagName: string): string {
+  const trimmed = rawAttrs.trim();
+  if (!trimmed) return '';
+
+  const attrPattern =
+    /([a-zA-Z_:][a-zA-Z0-9_.:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+
+  const parts: string[] = [];
+  let match: RegExpExecArray | null;
+
+  while ((match = attrPattern.exec(trimmed)) !== null) {
+    const name = match[1];
+    const dqVal = match[2];
+    const sqVal = match[3];
+    const unquotedVal = match[4];
+
+    if (dqVal !== undefined) {
+      parts.push(`${name}="${dqVal}"`);
+    } else if (sqVal !== undefined) {
+      parts.push(`${name}="${sqVal.replace(/"/g, '&quot;')}"`);
+      fixes.push(`Normalized single-quoted attribute "${name}" on <${tagName}>`);
+    } else if (unquotedVal !== undefined) {
+      parts.push(`${name}="${unquotedVal}"`);
+      fixes.push(`Quoted attribute "${name}=${unquotedVal}" on <${tagName}>`);
+    } else {
+      parts.push(name);
+    }
+  }
+
+  return parts.length > 0 ? ' ' + parts.join(' ') : '';
+}
+
+function editDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+
+  const dp: number[] = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const temp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = temp;
+    }
+  }
+  return dp[n];
+}
+
+function findFuzzyMatchIndex(stack: string[], lowerClose: string): number {
+  let bestIdx = -1;
+  let bestDist = Infinity;
+
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const candidate = stack[i].toLowerCase();
+    const maxLen = Math.max(candidate.length, lowerClose.length);
+    const maxAllowed = maxLen <= 4 ? 1 : maxLen <= 8 ? 2 : 3;
+    const dist = editDistance(candidate, lowerClose);
+
+    if (dist <= maxAllowed && dist < bestDist) {
+      bestDist = dist;
+      bestIdx = i;
+    }
+  }
+
+  return bestIdx;
+}
+
+/**
+ * Repair broken inline XML/HTML schema in a text response.
+ */
+export function repairMarkup(input: string): RepairResult {
+  if (!input || !input.includes('<')) {
+    return { fixed: input, changed: false, fixes: [] };
+  }
+
+  const fixes: string[] = [];
+  const { text, spans } = protectCodeSpans(input);
+
+  // Match XML/HTML tags (comments, closing tags, opening/self-closing tags)
+  const tagRegex =
+    /(<!--[\s\S]*?-->)|(<\/\s*([a-zA-Z][a-zA-Z0-9_.:-]*)\s*>)|(<([a-zA-Z][a-zA-Z0-9_.:-]*)((?:\s+[^<>]*)?)(\/?)\s*>)/g;
+
+  const stack: string[] = [];
+  const out: string[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = tagRegex.exec(text)) !== null) {
+    // Emit plain text before this tag
+    if (match.index > lastIndex) {
+      out.push(text.slice(lastIndex, match.index));
+    }
+    lastIndex = tagRegex.lastIndex;
+
+    const [full, comment, closingTag, closingName, openingTag, openName, rawAttrs, selfClose] =
+      match;
+
+    if (comment) {
+      out.push(comment);
+      continue;
+    }
+
+    if (closingTag && closingName) {
+      const lowerClose = closingName.toLowerCase();
+      // Find matching opening tag on stack (case-insensitive)
+      let matchIdx = -1;
+      let isTypo = false;
+      for (let i = stack.length - 1; i >= 0; i--) {
+        if (stack[i].toLowerCase() === lowerClose) {
+          matchIdx = i;
+          break;
+        }
+      }
+
+      if (matchIdx === -1) {
+        const fuzzyIdx = findFuzzyMatchIndex(stack, lowerClose);
+        if (fuzzyIdx !== -1) {
+          matchIdx = fuzzyIdx;
+          isTypo = true;
+        }
+      }
+
+      if (matchIdx === -1) {
+        // Stray closing tag with no matching opener — drop it
+        fixes.push(`Removed stray closing tag </${closingName}>`);
+        continue;
+      }
+
+      // Close any unclosed inner tags first
+      while (stack.length - 1 > matchIdx) {
+        const unclosed = stack.pop()!;
+        out.push(`</${unclosed}>`);
+        fixes.push(`Closed unclosed inner tag <${unclosed}> before </${closingName}>`);
+      }
+
+      const expectedName = stack.pop()!;
+      if (isTypo) {
+        fixes.push(`Fixed typo in closing tag </${closingName}> -> </${expectedName}>`);
+      } else if (expectedName !== closingName) {
+        fixes.push(`Fixed closing tag casing </${closingName}> -> </${expectedName}>`);
+      }
+      out.push(`</${expectedName}>`);
+      continue;
+    }
+
+    if (openingTag && openName) {
+      const lowerOpen = openName.toLowerCase();
+      const normalizedAttrs = normalizeAttributes(rawAttrs || '', fixes, openName);
+      const isVoid = VOID_ELEMENTS.has(lowerOpen);
+      const isSelfClosing = selfClose === '/' || isVoid;
+
+      if (isSelfClosing) {
+        const canonical = `<${openName}${normalizedAttrs} />`;
+        if (canonical !== openingTag) {
+          // Only record formatting change if not already logged by normalizeAttributes
+          if (rawAttrs?.includes('/') || /\s{2,}/.test(openingTag)) {
+            fixes.push(`Normalized self-closing tag <${openName} />`);
+          }
+        }
+        out.push(canonical);
+      } else {
+        stack.push(openName);
+        out.push(`<${openName}${normalizedAttrs}>`);
+      }
+    }
+  }
+
+  // Emit remaining trailing text
+  if (lastIndex < text.length) {
+    out.push(text.slice(lastIndex));
+  }
+
+  // Close any tags left open at end of response
+  while (stack.length > 0) {
+    const unclosed = stack.pop()!;
+    out.push(`</${unclosed}>`);
+    fixes.push(`Closed unclosed tag <${unclosed}> at end of response`);
+  }
+
+  const fixed = restoreCodeSpans(out.join(''), spans);
+  const changed = fixed !== input;
+
+  return { fixed, changed, fixes };
+}

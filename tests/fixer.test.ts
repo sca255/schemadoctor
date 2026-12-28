@@ -1,0 +1,75 @@
+import { describe, expect, test } from 'bun:test';
+import { repairMarkup } from '../src/fixer';
+
+describe('repairMarkup', () => {
+  test('leaves valid XML/HTML unchanged', () => {
+    const input = 'Hello <status hp="10"><note>ok</note></status> world.';
+    const result = repairMarkup(input);
+    expect(result.changed).toBe(false);
+    expect(result.fixed).toBe(input);
+    expect(result.fixes).toHaveLength(0);
+  });
+
+  test('closes unclosed tags at end of response', () => {
+    const input = '<status><hp>10/10';
+    const result = repairMarkup(input);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toBe('<status><hp>10/10</hp></status>');
+  });
+
+  test('fixes mismatched nesting', () => {
+    const input = '<outer><inner>text</outer>';
+    const result = repairMarkup(input);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toBe('<outer><inner>text</inner></outer>');
+  });
+
+  test('removes stray closing tags', () => {
+    const input = 'Hello </orphan> world';
+    const result = repairMarkup(input);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toBe('Hello  world');
+  });
+
+  test('fixes wrong-case closing tags', () => {
+    const input = '<Status>Active</status>';
+    const result = repairMarkup(input);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toBe('<Status>Active</Status>');
+  });
+
+  test('quotes unquoted attributes and normalizes single quotes', () => {
+    const input = `<div class=card data-id='42'>Hello</div>`;
+    const result = repairMarkup(input);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toBe('<div class="card" data-id="42">Hello</div>');
+  });
+
+  test('handles void HTML elements without adding closing tags', () => {
+    const input = '<p>Line 1<br>Line 2<hr></p>';
+    const result = repairMarkup(input);
+    expect(result.fixed).toBe('<p>Line 1<br />Line 2<hr /></p>');
+  });
+
+  test('preserves fenced and inline code blocks', () => {
+    const input = 'Example: `<div>unclosed` and:\n```xml\n<broken><tag>\n```\nDone.';
+    const result = repairMarkup(input);
+    expect(result.changed).toBe(false);
+    expect(result.fixed).toBe(input);
+  });
+
+  test('fixes typos in closing tags via fuzzy matching', () => {
+    const input = '<status>Active</stauts> and more text';
+    const result = repairMarkup(input);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toBe('<status>Active</status> and more text');
+  });
+
+  test('is idempotent', () => {
+    const input = '<stats hp=10><buff>Haste</STATS>';
+    const once = repairMarkup(input);
+    const twice = repairMarkup(once.fixed);
+    expect(twice.changed).toBe(false);
+    expect(twice.fixed).toBe(once.fixed);
+  });
+});
