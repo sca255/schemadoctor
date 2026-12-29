@@ -96,6 +96,23 @@ describe('repairMarkup', () => {
 </doing></sc-char></sc-cast>`);
   });
 
+  test('wraps stray bare text inside containers using bareTextRules', () => {
+    const schemas: SchemaRegistry = {
+      opt: {
+        children: ['align', 'action', 'stakes', 'heat'],
+        seenAsLeaf: false,
+        bareTextRules: [{ pattern: '^[1-3]$', wrapIn: 'heat' }],
+      },
+    };
+    const broken = `<opt><align>chaotic</align><action>Wake her up with a tease</action><stakes>A playful morning encounter</stakes>3</opt>`;
+    const result = repairMarkup(broken, schemas);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toBe(
+      `<opt><align>chaotic</align><action>Wake her up with a tease</action><stakes>A playful morning encounter</stakes><heat>3</heat></opt>`
+    );
+    expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
+  });
+
   test('is idempotent', () => {
     const input = '<stats hp=10><buff>Haste</STATS>';
     const once = repairMarkup(input);

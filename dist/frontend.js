@@ -173,7 +173,28 @@ function repairMarkup(input, schemas) {
   let match;
   while ((match = tagRegex.exec(text)) !== null) {
     if (match.index > lastIndex) {
-      out.push(text.slice(lastIndex, match.index));
+      let segment = text.slice(lastIndex, match.index);
+      if (schemas && stack.length > 0) {
+        const containerName = stack[stack.length - 1];
+        const rules = schemas[containerName.toLowerCase()]?.bareTextRules;
+        if (rules && rules.length > 0) {
+          const trimmed = segment.trim();
+          if (trimmed) {
+            for (const rule of rules) {
+              try {
+                if (new RegExp(rule.pattern).test(trimmed)) {
+                  const leading = segment.slice(0, segment.indexOf(trimmed));
+                  const trailing = segment.slice(segment.indexOf(trimmed) + trimmed.length);
+                  segment = `${leading}<${rule.wrapIn}>${trimmed}</${rule.wrapIn}>${trailing}`;
+                  fixes.push(`Wrapped bare text "${trimmed}" inside <${containerName}> with <${rule.wrapIn}>`);
+                  break;
+                }
+              } catch {}
+            }
+          }
+        }
+      }
+      out.push(segment);
     }
     lastIndex = tagRegex.lastIndex;
     const [full, comment, closingTag, closingName, openingTag, openName, rawAttrs, selfClose] = match;
@@ -299,7 +320,11 @@ var THREADBARE_SCHEMA = {
   moment: { children: [], seenAsLeaf: true },
   title: { children: [], seenAsLeaf: true },
   prompt: { children: [], seenAsLeaf: true },
-  opt: { children: ["align", "action", "stakes", "heat", "have", "req"], seenAsLeaf: false },
+  opt: {
+    children: ["align", "action", "stakes", "heat", "have", "req"],
+    seenAsLeaf: false,
+    bareTextRules: [{ pattern: "^[1-3]$", wrapIn: "heat" }]
+  },
   align: { children: [], seenAsLeaf: true },
   action: { children: [], seenAsLeaf: true },
   stakes: { children: [], seenAsLeaf: true },

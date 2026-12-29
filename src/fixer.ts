@@ -150,9 +150,34 @@ export function repairMarkup(input: string, schemas?: SchemaRegistry): RepairRes
   let match: RegExpExecArray | null;
 
   while ((match = tagRegex.exec(text)) !== null) {
-    // Emit plain text before this tag
+    // Emit plain text before this tag (applying container bareTextRules if configured)
     if (match.index > lastIndex) {
-      out.push(text.slice(lastIndex, match.index));
+      let segment = text.slice(lastIndex, match.index);
+      if (schemas && stack.length > 0) {
+        const containerName = stack[stack.length - 1];
+        const rules = schemas[containerName.toLowerCase()]?.bareTextRules;
+        if (rules && rules.length > 0) {
+          const trimmed = segment.trim();
+          if (trimmed) {
+            for (const rule of rules) {
+              try {
+                if (new RegExp(rule.pattern).test(trimmed)) {
+                  const leading = segment.slice(0, segment.indexOf(trimmed));
+                  const trailing = segment.slice(segment.indexOf(trimmed) + trimmed.length);
+                  segment = `${leading}<${rule.wrapIn}>${trimmed}</${rule.wrapIn}>${trailing}`;
+                  fixes.push(
+                    `Wrapped bare text "${trimmed}" inside <${containerName}> with <${rule.wrapIn}>`
+                  );
+                  break;
+                }
+              } catch {
+                // Ignore invalid user regex patterns
+              }
+            }
+          }
+        }
+      }
+      out.push(segment);
     }
     lastIndex = tagRegex.lastIndex;
 

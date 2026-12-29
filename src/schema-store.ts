@@ -6,11 +6,20 @@
  * auto-closed if an LLM accidentally nests sibling fields inside them.
  */
 
+export interface BareTextRule {
+  /** Regex pattern matching stray bare text directly inside this container tag (e.g. "^[1-3]$"). */
+  pattern: string;
+  /** Tag name to wrap the matched bare text in (e.g. "heat"). */
+  wrapIn: string;
+}
+
 export interface TagSchema {
   /** Direct child tag names observed inside this tag (lowercased). */
   children: string[];
   /** Whether this tag has ever been observed containing only text (no child tags). */
   seenAsLeaf: boolean;
+  /** Optional rules to wrap stray bare text inside this container tag. */
+  bareTextRules?: BareTextRule[];
 }
 
 export type SchemaRegistry = Record<string, TagSchema>;

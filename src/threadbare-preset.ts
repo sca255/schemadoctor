@@ -27,7 +27,11 @@ export const THREADBARE_SCHEMA: SchemaRegistry = {
   moment: { children: [], seenAsLeaf: true },
   title: { children: [], seenAsLeaf: true },
   prompt: { children: [], seenAsLeaf: true },
-  opt: { children: ['align', 'action', 'stakes', 'heat', 'have', 'req'], seenAsLeaf: false },
+  opt: {
+    children: ['align', 'action', 'stakes', 'heat', 'have', 'req'],
+    seenAsLeaf: false,
+    bareTextRules: [{ pattern: '^[1-3]$', wrapIn: 'heat' }],
+  },
   align: { children: [], seenAsLeaf: true },
   action: { children: [], seenAsLeaf: true },
   stakes: { children: [], seenAsLeaf: true },
