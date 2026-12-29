@@ -224,6 +224,7 @@ export function repairMarkup(input: string, schemas?: SchemaRegistry): RepairRes
         out.push(canonical);
       } else {
         if (schemas && stack.length >= 2) {
+          // 1) Direct sibling leaf auto-close (e.g. <role>wife<mood>...)
           while (
             stack.length >= 2 &&
             shouldAutoCloseBeforeSibling(
@@ -236,6 +237,29 @@ export function repairMarkup(input: string, schemas?: SchemaRegistry): RepairRes
             const leaf = stack.pop()!;
             out.push(`</${leaf}>`);
             fixes.push(`Auto-closed leaf tag <${leaf}> before sibling <${openName}>`);
+          }
+
+          // 2) Ancestor container auto-close (e.g. <sc-cast><sc-char>...<doing>text<sc-char>...)
+          const openKey = openName.toLowerCase();
+          const currentTopSchema = schemas[stack[stack.length - 1].toLowerCase()];
+          const allowedInTop = currentTopSchema?.children.includes(openKey) ?? false;
+
+          if (!allowedInTop) {
+            let ancestorIdx = -1;
+            for (let i = stack.length - 2; i >= 0; i--) {
+              const ancSchema = schemas[stack[i].toLowerCase()];
+              if (ancSchema?.children.includes(openKey)) {
+                ancestorIdx = i;
+                break;
+              }
+            }
+            if (ancestorIdx !== -1) {
+              while (stack.length - 1 > ancestorIdx) {
+                const unclosed = stack.pop()!;
+                out.push(`</${unclosed}>`);
+                fixes.push(`Auto-closed <${unclosed}> before <${openName}>`);
+              }
+            }
           }
         }
         stack.push(openName);

@@ -79,6 +79,23 @@ describe('repairMarkup', () => {
     );
   });
 
+  test('auto-closes unclosed leaf and record tags before next sibling record (<sc-char>)', () => {
+    const schemas: SchemaRegistry = {};
+    const validSample = `<sc-cast><sc-char><name>A</name><role>r</role><mood>m</mood><attire>a</attire><goal>g</goal><place>p</place><doing>d</doing></sc-char></sc-cast>`;
+    expect(learnSchemas(validSample, schemas)).toBe(true);
+
+    const broken = `<sc-cast>
+<sc-char><name>Lyra</name><role>Mother</role><mood>Indifferent</mood><attire>Silk gown</attire><goal>Finalize contract</goal><place>Near the door</place><doing>Smoothing her hair
+<sc-char><name>Ignis</name><role>Father</role><mood>Satisfied</mood><attire>Heavy robes</attire><goal>Secure lineage</goal><place>By the fireplace</place><doing>Staring at the fire
+</doing></sc-char></sc-cast>`;
+    const result = repairMarkup(broken, schemas);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toBe(`<sc-cast>
+<sc-char><name>Lyra</name><role>Mother</role><mood>Indifferent</mood><attire>Silk gown</attire><goal>Finalize contract</goal><place>Near the door</place><doing>Smoothing her hair
+</doing></sc-char><sc-char><name>Ignis</name><role>Father</role><mood>Satisfied</mood><attire>Heavy robes</attire><goal>Secure lineage</goal><place>By the fireplace</place><doing>Staring at the fire
+</doing></sc-char></sc-cast>`);
+  });
+
   test('is idempotent', () => {
     const input = '<stats hp=10><buff>Haste</STATS>';
     const once = repairMarkup(input);

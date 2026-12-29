@@ -186,6 +186,26 @@ function repairMarkup(input, schemas) {
             out.push(`</${leaf}>`);
             fixes.push(`Auto-closed leaf tag <${leaf}> before sibling <${openName}>`);
           }
+          const openKey = openName.toLowerCase();
+          const currentTopSchema = schemas[stack[stack.length - 1].toLowerCase()];
+          const allowedInTop = currentTopSchema?.children.includes(openKey) ?? false;
+          if (!allowedInTop) {
+            let ancestorIdx = -1;
+            for (let i = stack.length - 2;i >= 0; i--) {
+              const ancSchema = schemas[stack[i].toLowerCase()];
+              if (ancSchema?.children.includes(openKey)) {
+                ancestorIdx = i;
+                break;
+              }
+            }
+            if (ancestorIdx !== -1) {
+              while (stack.length - 1 > ancestorIdx) {
+                const unclosed = stack.pop();
+                out.push(`</${unclosed}>`);
+                fixes.push(`Auto-closed <${unclosed}> before <${openName}>`);
+              }
+            }
+          }
         }
         stack.push(openName);
         out.push(`<${openName}${normalizedAttrs}>`);
