@@ -125,10 +125,44 @@ function alreadyProcessed(message: SimpleMessage, content: string): boolean {
   return own?.contentHash === content;
 }
 
+async function syncActiveLumiversePreset(chatId?: string, userId?: string): Promise<void> {
+  if (!spindle.presets?.getActive) return;
+  try {
+    const active = await spindle.presets.getActive(chatId, userId);
+    const presetId = active?.preset_id;
+    if (!presetId) return;
+
+    let resolvedName = presetId;
+    if (spindle.presets.get) {
+      const fetched = await spindle.presets.get(presetId, userId);
+      if (fetched?.name && fetched.name.trim()) {
+        resolvedName = fetched.name.trim();
+      }
+    }
+
+    const nextPreset = resolveLinkedPreset(resolvedName);
+    const changed = currentLumiversePreset !== resolvedName || activePreset !== nextPreset;
+    currentLumiversePreset = resolvedName;
+    activePreset = nextPreset;
+
+    if (changed) {
+      await saveState();
+      sendStateToFrontend(userId);
+      spindle.log.info(
+        `[SchemaDoctor] Synced active Lumiverse preset "${resolvedName}" -> "${activePreset}".`
+      );
+    }
+  } catch (err) {
+    spindle.log.warn('[SchemaDoctor] Failed to query active Lumiverse preset:', err);
+  }
+}
+
 async function handleMessage(chatId: string, message: SimpleMessage): Promise<void> {
   if (!message?.id || !message.content) return;
   if (isUserMessage(message)) return;
   if (alreadyProcessed(message, message.content)) return;
+
+  await syncActiveLumiversePreset(chatId);
 
   const activeSchema = getActiveSchema();
   const result = repairMarkup(message.content, activeSchema);
@@ -188,6 +222,7 @@ if (spindle.onFrontendMessage) {
     if (!msg || typeof msg !== 'object') return;
 
     if (msg.type === 'get_state') {
+      await syncActiveLumiversePreset(undefined, userId);
       sendStateToFrontend(userId);
       return;
     }
