@@ -311,35 +311,6 @@ function resolveLinkedPreset(lumName: string | null): string {
   return DEFAULT_PRESET;
 }
 
-spindle.on('PRESET_CHANGED', async (payload, userId) => {
-  spindle.log.info('[SchemaDoctor] Raw PRESET_CHANGED payload:', JSON.stringify(payload));
-  const lumName = await extractLumiversePresetName(payload as Record<string, unknown> | null);
-  if (lumName) {
-    currentLumiversePreset = lumName;
-    activePreset = resolveLinkedPreset(lumName);
-    await saveState();
-    sendStateToFrontend(userId);
-    spindle.log.info(
-      `[SchemaDoctor] PRESET_CHANGED -> Lumiverse preset "${lumName}" -> "${activePreset}".`
-    );
-    return;
-  }
-  await syncActiveLumiversePreset(undefined, userId);
-});
-
-spindle.on('SETTINGS_UPDATED', async (payload, userId) => {
-  spindle.log.info('[SchemaDoctor] Raw SETTINGS_UPDATED payload:', JSON.stringify(payload));
-  await syncActiveLumiversePreset(undefined, userId);
-});
-
-spindle.on('CONNECTION_PROFILE_LOADED', async (payload, userId) => {
-  spindle.log.info(
-    '[SchemaDoctor] Raw CONNECTION_PROFILE_LOADED payload:',
-    JSON.stringify(payload)
-  );
-  await syncActiveLumiversePreset(undefined, userId);
-});
-
 spindle.on('GENERATION_ENDED', async (payload) => {
   if (payload.error || !payload.messageId || !payload.content) return;
   await handleMessage(payload.chatId, {
@@ -355,5 +326,5 @@ spindle.on('MESSAGE_EDITED', async (payload) => {
 });
 
 spindle.log.info(
-  '[SchemaDoctor] Backend initialized (PRESET_CHANGED, SETTINGS_UPDATED, GENERATION_ENDED, MESSAGE_EDITED).'
+  '[SchemaDoctor] Backend initialized (GENERATION_ENDED, MESSAGE_EDITED).'
 );
