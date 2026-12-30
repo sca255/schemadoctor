@@ -383,6 +383,15 @@ function ensureDefaultPreset() {
   if (!presets["blackbox-eidos-v2"]) {
     presets["blackbox-eidos-v2"] = structuredClone(BLACKBOX_EIDOS_V2_SCHEMA);
   }
+  if (!presetLinks.threadbare) {
+    presetLinks.threadbare = "threadbare";
+  }
+  if (!presetLinks["blackbox // eidos \xB7 v2"]) {
+    presetLinks["blackbox // eidos \xB7 v2"] = "blackbox-eidos-v2";
+  }
+  if (!presetLinks["blackbox-eidos-v2"]) {
+    presetLinks["blackbox-eidos-v2"] = "blackbox-eidos-v2";
+  }
   if (!presets[activePreset]) {
     activePreset = DEFAULT_PRESET;
   }
