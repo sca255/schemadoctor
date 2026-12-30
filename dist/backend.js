@@ -146,12 +146,15 @@ function fixLabelTyposInText(segment, allowedLabels, containerName, fixes) {
     let bestDist = Infinity;
     for (const candidate of allowedLabels) {
       const candLower = candidate.toLowerCase();
-      const maxLen = Math.max(candLower.length, lower.length);
-      const maxAllowed = maxLen <= 4 ? 1 : maxLen <= 8 ? 2 : Math.max(3, Math.floor(maxLen * 0.45));
-      const dist = editDistance(candLower, lower);
-      if (dist <= maxAllowed && dist < bestDist) {
-        bestDist = dist;
-        best = candidate;
+      const variants = candLower.includes("/") ? [candLower, ...candLower.split("/").map((p) => p.trim()).filter(Boolean)] : [candLower];
+      for (const variant of variants) {
+        const maxLen = Math.max(variant.length, lower.length);
+        const maxAllowed = maxLen <= 4 ? 1 : maxLen <= 8 ? 2 : Math.max(3, Math.floor(maxLen * 0.45));
+        const dist = editDistance(variant, lower);
+        if (dist <= maxAllowed && dist < bestDist) {
+          bestDist = dist;
+          best = candidate;
+        }
       }
     }
     if (best) {

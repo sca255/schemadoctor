@@ -154,6 +154,22 @@ describe('repairMarkup', () => {
     expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
   });
 
+  test('fixes typo on slash-separated label subpart (Uqipped -> Held/Equipped)', () => {
+    const schemas: SchemaRegistry = {
+      subject_status: {
+        children: [],
+        seenAsLeaf: true,
+        allowedLabels: ['Subject', 'Held/Equipped', 'Key Inventory'],
+      },
+    };
+    const input = `<subject_status>\nUqipped: Sword\nHeld/Uqipped: Shield\n</subject_status>`;
+    const result = repairMarkup(input, schemas);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toBe(
+      `<subject_status>\nHeld/Equipped: Sword\nHeld/Equipped: Shield\n</subject_status>`
+    );
+  });
+
   test('is idempotent', () => {
     const input = '<stats hp=10><buff>Haste</STATS>';
     const once = repairMarkup(input);
