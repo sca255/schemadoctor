@@ -5,6 +5,7 @@
   "author": "sca255",
   "description": "Automatically detects and repairs broken inline XML and HTML schemas in LLM responses (unclosed tags, mismatched nesting, unquoted attributes, stray closing tags, and wrong-case closing tags).",
   "permissions": [
+    "chats",
     "chat_mutation",
     "generation",
     "presets"
