@@ -606,14 +606,23 @@ function resolveLinkedPreset(lumName) {
   }
   return DEFAULT_PRESET;
 }
-spindle.on("PRESET_CHANGED", async (payload) => {
+spindle.on("PRESET_CHANGED", async (payload, userId) => {
   const lumName = await extractLumiversePresetName(payload);
-  currentLumiversePreset = lumName;
-  const nextPreset = resolveLinkedPreset(lumName);
-  activePreset = nextPreset;
-  await saveState();
-  sendStateToFrontend();
-  spindle.log.info(`[SchemaDoctor] Lumiverse preset "${lumName ?? "unknown"}" -> active schema preset "${activePreset}".`);
+  if (lumName) {
+    currentLumiversePreset = lumName;
+    activePreset = resolveLinkedPreset(lumName);
+    await saveState();
+    sendStateToFrontend(userId);
+    spindle.log.info(`[SchemaDoctor] PRESET_CHANGED -> Lumiverse preset "${lumName}" -> "${activePreset}".`);
+    return;
+  }
+  await syncActiveLumiversePreset(undefined, userId);
+});
+spindle.on("SETTINGS_UPDATED", async (_payload, userId) => {
+  await syncActiveLumiversePreset(undefined, userId);
+});
+spindle.on("CONNECTION_PROFILE_LOADED", async (_payload, userId) => {
+  await syncActiveLumiversePreset(undefined, userId);
 });
 spindle.on("GENERATION_ENDED", async (payload) => {
   if (payload.error || !payload.messageId || !payload.content)
