@@ -110,6 +110,21 @@ function findFuzzyMatchIndex(stack, lowerClose) {
   }
   return bestIdx;
 }
+function findFuzzyChildMatch(allowedChildren, lowerTag) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const child of allowedChildren) {
+    const candidate = child.toLowerCase();
+    const maxLen = Math.max(candidate.length, lowerTag.length);
+    const maxAllowed = maxLen <= 4 ? 1 : maxLen <= 8 ? 2 : 3;
+    const dist = editDistance(candidate, lowerTag);
+    if (dist <= maxAllowed && dist < bestDist) {
+      bestDist = dist;
+      best = child;
+    }
+  }
+  return best;
+}
 function repairMarkup(input, schemas) {
   if (!input || !input.includes("<")) {
     return { fixed: input, changed: false, fixes: [] };
@@ -188,26 +203,26 @@ function repairMarkup(input, schemas) {
       continue;
     }
     if (openingTag && openName) {
-      const lowerOpen = openName.toLowerCase();
+      let resolvedOpenName = openName;
       const normalizedAttrs = normalizeAttributes(rawAttrs || "", fixes, openName);
-      const isVoid = VOID_ELEMENTS.has(lowerOpen);
+      const isVoid = VOID_ELEMENTS.has(openName.toLowerCase());
       const isSelfClosing = selfClose === "/" || isVoid;
       if (isSelfClosing) {
-        const canonical = `<${openName}${normalizedAttrs} />`;
+        const canonical = `<${resolvedOpenName}${normalizedAttrs} />`;
         if (canonical !== openingTag) {
           if (rawAttrs?.includes("/") || /\s{2,}/.test(openingTag)) {
-            fixes.push(`Normalized self-closing tag <${openName} />`);
+            fixes.push(`Normalized self-closing tag <${resolvedOpenName} />`);
           }
         }
         out.push(canonical);
       } else {
         if (schemas && stack.length >= 2) {
-          while (stack.length >= 2 && shouldAutoCloseBeforeSibling(stack[stack.length - 2], stack[stack.length - 1], openName, schemas)) {
+          while (stack.length >= 2 && shouldAutoCloseBeforeSibling(stack[stack.length - 2], stack[stack.length - 1], resolvedOpenName, schemas)) {
             const leaf = stack.pop();
             out.push(`</${leaf}>`);
-            fixes.push(`Auto-closed leaf tag <${leaf}> before sibling <${openName}>`);
+            fixes.push(`Auto-closed leaf tag <${leaf}> before sibling <${resolvedOpenName}>`);
           }
-          const openKey = openName.toLowerCase();
+          const openKey = resolvedOpenName.toLowerCase();
           const currentTopSchema = schemas[stack[stack.length - 1].toLowerCase()];
           const allowedInTop = currentTopSchema?.children.includes(openKey) ?? false;
           if (!allowedInTop) {
@@ -223,13 +238,26 @@ function repairMarkup(input, schemas) {
               while (stack.length - 1 > ancestorIdx) {
                 const unclosed = stack.pop();
                 out.push(`</${unclosed}>`);
-                fixes.push(`Auto-closed <${unclosed}> before <${openName}>`);
+                fixes.push(`Auto-closed <${unclosed}> before <${resolvedOpenName}>`);
               }
             }
           }
         }
-        stack.push(openName);
-        out.push(`<${openName}${normalizedAttrs}>`);
+        if (schemas && stack.length >= 1) {
+          const parentSchema = schemas[stack[stack.length - 1].toLowerCase()];
+          if (parentSchema && parentSchema.children.length > 0) {
+            const openKey = resolvedOpenName.toLowerCase();
+            if (!parentSchema.children.includes(openKey)) {
+              const matchChild = findFuzzyChildMatch(parentSchema.children, openKey);
+              if (matchChild) {
+                fixes.push(`Fixed typo in opening tag <${resolvedOpenName}> -> <${matchChild}>`);
+                resolvedOpenName = matchChild;
+              }
+            }
+          }
+        }
+        stack.push(resolvedOpenName);
+        out.push(`<${resolvedOpenName}${normalizedAttrs}>`);
       }
     }
   }

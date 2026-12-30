@@ -129,6 +129,24 @@ function findFuzzyMatchIndex(stack: string[], lowerClose: string): number {
   return bestIdx;
 }
 
+function findFuzzyChildMatch(allowedChildren: string[], lowerTag: string): string | null {
+  let best: string | null = null;
+  let bestDist = Infinity;
+
+  for (const child of allowedChildren) {
+    const candidate = child.toLowerCase();
+    const maxLen = Math.max(candidate.length, lowerTag.length);
+    const maxAllowed = maxLen <= 4 ? 1 : maxLen <= 8 ? 2 : 3;
+    const dist = editDistance(candidate, lowerTag);
+    if (dist <= maxAllowed && dist < bestDist) {
+      bestDist = dist;
+      best = child;
+    }
+  }
+
+  return best;
+}
+
 /**
  * Repair broken inline XML/HTML schema in a text response.
  */
@@ -233,17 +251,17 @@ export function repairMarkup(input: string, schemas?: SchemaRegistry): RepairRes
     }
 
     if (openingTag && openName) {
-      const lowerOpen = openName.toLowerCase();
+      let resolvedOpenName = openName;
       const normalizedAttrs = normalizeAttributes(rawAttrs || '', fixes, openName);
-      const isVoid = VOID_ELEMENTS.has(lowerOpen);
+      const isVoid = VOID_ELEMENTS.has(openName.toLowerCase());
       const isSelfClosing = selfClose === '/' || isVoid;
 
       if (isSelfClosing) {
-        const canonical = `<${openName}${normalizedAttrs} />`;
+        const canonical = `<${resolvedOpenName}${normalizedAttrs} />`;
         if (canonical !== openingTag) {
           // Only record formatting change if not already logged by normalizeAttributes
           if (rawAttrs?.includes('/') || /\s{2,}/.test(openingTag)) {
-            fixes.push(`Normalized self-closing tag <${openName} />`);
+            fixes.push(`Normalized self-closing tag <${resolvedOpenName} />`);
           }
         }
         out.push(canonical);
@@ -255,17 +273,17 @@ export function repairMarkup(input: string, schemas?: SchemaRegistry): RepairRes
             shouldAutoCloseBeforeSibling(
               stack[stack.length - 2],
               stack[stack.length - 1],
-              openName,
+              resolvedOpenName,
               schemas
             )
           ) {
             const leaf = stack.pop()!;
             out.push(`</${leaf}>`);
-            fixes.push(`Auto-closed leaf tag <${leaf}> before sibling <${openName}>`);
+            fixes.push(`Auto-closed leaf tag <${leaf}> before sibling <${resolvedOpenName}>`);
           }
 
           // 2) Ancestor container auto-close (e.g. <sc-cast><sc-char>...<doing>text<sc-char>...)
-          const openKey = openName.toLowerCase();
+          const openKey = resolvedOpenName.toLowerCase();
           const currentTopSchema = schemas[stack[stack.length - 1].toLowerCase()];
           const allowedInTop = currentTopSchema?.children.includes(openKey) ?? false;
 
@@ -282,13 +300,31 @@ export function repairMarkup(input: string, schemas?: SchemaRegistry): RepairRes
               while (stack.length - 1 > ancestorIdx) {
                 const unclosed = stack.pop()!;
                 out.push(`</${unclosed}>`);
-                fixes.push(`Auto-closed <${unclosed}> before <${openName}>`);
+                fixes.push(`Auto-closed <${unclosed}> before <${resolvedOpenName}>`);
               }
             }
           }
         }
-        stack.push(openName);
-        out.push(`<${openName}${normalizedAttrs}>`);
+
+        // 3) Opening-tag typo repair against current parent container's schema
+        if (schemas && stack.length >= 1) {
+          const parentSchema = schemas[stack[stack.length - 1].toLowerCase()];
+          if (parentSchema && parentSchema.children.length > 0) {
+            const openKey = resolvedOpenName.toLowerCase();
+            if (!parentSchema.children.includes(openKey)) {
+              const matchChild = findFuzzyChildMatch(parentSchema.children, openKey);
+              if (matchChild) {
+                fixes.push(
+                  `Fixed typo in opening tag <${resolvedOpenName}> -> <${matchChild}>`
+                );
+                resolvedOpenName = matchChild;
+              }
+            }
+          }
+        }
+
+        stack.push(resolvedOpenName);
+        out.push(`<${resolvedOpenName}${normalizedAttrs}>`);
       }
     }
   }

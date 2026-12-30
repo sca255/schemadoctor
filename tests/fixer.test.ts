@@ -113,6 +113,19 @@ describe('repairMarkup', () => {
     expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
   });
 
+  test('fixes typos in opening tags against parent schema (<att_ire> -> <attire>)', () => {
+    const schemas: SchemaRegistry = {
+      'sc-user': { children: ['attire', 'place', 'doing'], seenAsLeaf: false },
+    };
+    const broken = `<sc-user><att_ire>Naked</att_ire><place>Bed</place><doing>Sleeping</doing></sc-user>`;
+    const result = repairMarkup(broken, schemas);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toBe(
+      `<sc-user><attire>Naked</attire><place>Bed</place><doing>Sleeping</doing></sc-user>`
+    );
+    expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
+  });
+
   test('is idempotent', () => {
     const input = '<stats hp=10><buff>Haste</STATS>';
     const once = repairMarkup(input);
