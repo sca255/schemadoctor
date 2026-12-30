@@ -25,10 +25,15 @@ export interface SpindleGenerationEndedPayload {
 }
 
 export interface SpindlePresetChangedPayload {
+  presetId?: string;
   preset?: string;
   presetName?: string;
   name?: string;
   id?: string;
+}
+
+export interface SpindlePresetsAPI {
+  get?(presetId: string): Promise<{ id?: string; name?: string } | null>;
 }
 
 export interface SpindleUpdateMessageInput {
@@ -53,6 +58,7 @@ export interface SpindleAPI {
     updateMessage(chatId: string, messageId: string, updates: SpindleUpdateMessageInput): Promise<void>;
   };
   storage?: SpindleStorageAPI;
+  presets?: SpindlePresetsAPI;
   sendToFrontend?: (payload: unknown, userId?: string) => void;
   onFrontendMessage?: (handler: (payload: unknown, userId?: string) => void | Promise<void>) => () => void;
   log: {

@@ -472,9 +472,26 @@ async function handleMessage(chatId, message) {
     spindle.log.error(`[SchemaDoctor] Failed to update message ${message.id}:`, err);
   }
 }
-function extractLumiversePresetName(payload) {
-  const candidate = payload?.presetName ?? payload?.name ?? payload?.preset ?? payload?.id;
-  return typeof candidate === "string" && candidate.trim() ? candidate.trim() : null;
+async function extractLumiversePresetName(payload) {
+  const directName = payload?.presetName ?? payload?.name ?? payload?.preset;
+  if (typeof directName === "string" && directName.trim()) {
+    return directName.trim();
+  }
+  const presetId = payload?.presetId ?? payload?.id;
+  if (typeof presetId === "string" && presetId.trim()) {
+    if (spindle.presets?.get) {
+      try {
+        const fetched = await spindle.presets.get(presetId.trim());
+        if (fetched?.name && fetched.name.trim()) {
+          return fetched.name.trim();
+        }
+      } catch (err) {
+        spindle.log.warn(`[SchemaDoctor] Failed to resolve presetId "${presetId}":`, err);
+      }
+    }
+    return presetId.trim();
+  }
+  return null;
 }
 loadState();
 if (spindle.onFrontendMessage) {
@@ -551,7 +568,7 @@ function resolveLinkedPreset(lumName) {
   return DEFAULT_PRESET;
 }
 spindle.on("PRESET_CHANGED", async (payload) => {
-  const lumName = extractLumiversePresetName(payload);
+  const lumName = await extractLumiversePresetName(payload);
   currentLumiversePreset = lumName;
   const nextPreset = resolveLinkedPreset(lumName);
   activePreset = nextPreset;
