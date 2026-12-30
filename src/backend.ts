@@ -13,6 +13,7 @@ interface PersistedState {
   activePreset: string;
   /** Maps Lumiverse preset name (lowercased) -> SchemaDoctor preset name */
   presetLinks: Record<string, string>;
+  currentLumiversePreset?: string | null;
 }
 
 let presets: Record<string, SchemaRegistry> = {
@@ -21,6 +22,7 @@ let presets: Record<string, SchemaRegistry> = {
   'blackbox-eidos-v2': structuredClone(BLACKBOX_EIDOS_V2_SCHEMA),
 };
 let activePreset = DEFAULT_PRESET;
+let currentLumiversePreset: string | null = null;
 let presetLinks: Record<string, string> = {
   threadbare: 'threadbare',
   'blackbox // eidos · v2': 'blackbox-eidos-v2',
@@ -64,6 +66,8 @@ async function loadState(): Promise<void> {
           : DEFAULT_PRESET;
       presetLinks =
         saved.presetLinks && typeof saved.presetLinks === 'object' ? saved.presetLinks : {};
+      currentLumiversePreset =
+        typeof saved.currentLumiversePreset === 'string' ? saved.currentLumiversePreset : null;
     }
     ensureDefaultPreset();
   } catch (err) {
@@ -75,7 +79,12 @@ async function saveState(): Promise<void> {
   if (!spindle.storage) return;
   ensureDefaultPreset();
   try {
-    await spindle.storage.setJson(STORAGE_KEY, { presets, activePreset, presetLinks });
+    await spindle.storage.setJson(STORAGE_KEY, {
+      presets,
+      activePreset,
+      presetLinks,
+      currentLumiversePreset,
+    });
   } catch (err) {
     spindle.log.error('[SchemaDoctor] Failed to persist presets:', err);
   }
@@ -90,6 +99,7 @@ function sendStateToFrontend(userId?: string): void {
       presets,
       activePreset,
       presetLinks,
+      currentLumiversePreset,
     },
     userId
   );
@@ -211,19 +221,32 @@ if (spindle.onFrontendMessage) {
   });
 }
 
+function resolveLinkedPreset(lumName: string | null): string {
+  if (!lumName) return DEFAULT_PRESET;
+  const lower = lumName.toLowerCase();
+  if (presetLinks[lower] && presets[presetLinks[lower]]) {
+    return presetLinks[lower];
+  }
+  // Fallback substring match (e.g. "BLACKBOX // EiDOS · V2 (copy)" -> "blackbox-eidos-v2")
+  for (const [key, target] of Object.entries(presetLinks)) {
+    if (key && (lower.includes(key) || key.includes(lower)) && presets[target]) {
+      return target;
+    }
+  }
+  return DEFAULT_PRESET;
+}
+
 spindle.on('PRESET_CHANGED', async (payload) => {
   const lumName = extractLumiversePresetName(payload);
-  const mapped = lumName ? presetLinks[lumName.toLowerCase()] : undefined;
-  const nextPreset = mapped && presets[mapped] ? mapped : DEFAULT_PRESET;
+  currentLumiversePreset = lumName;
+  const nextPreset = resolveLinkedPreset(lumName);
 
-  if (nextPreset !== activePreset) {
-    activePreset = nextPreset;
-    await saveState();
-    sendStateToFrontend();
-    spindle.log.info(
-      `[SchemaDoctor] Lumiverse preset "${lumName ?? 'unknown'}" -> switched to schema preset "${activePreset}".`
-    );
-  }
+  activePreset = nextPreset;
+  await saveState();
+  sendStateToFrontend();
+  spindle.log.info(
+    `[SchemaDoctor] Lumiverse preset "${lumName ?? 'unknown'}" -> active schema preset "${activePreset}".`
+  );
 });
 
 spindle.on('GENERATION_ENDED', async (payload) => {

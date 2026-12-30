@@ -682,6 +682,7 @@ function setup(ctx) {
     "blackbox-eidos-v2": structuredClone(BLACKBOX_EIDOS_V2_SCHEMA)
   };
   let activePreset = DEFAULT_PRESET;
+  let currentLumiversePreset = null;
   let presetLinks = {
     threadbare: "threadbare",
     "blackbox // eidos · v2": "blackbox-eidos-v2",
@@ -732,11 +733,14 @@ function setup(ctx) {
   presetBtnRow.append(addPresetBtn, delPresetBtn);
   const linkLabel = document.createElement("label");
   linkLabel.className = "sd-label";
-  linkLabel.textContent = "Link Lumiverse Preset Name (auto-switch)";
+  linkLabel.textContent = "Link Lumiverse Preset (auto-uses current if empty)";
+  const currentLumStatus = document.createElement("div");
+  currentLumStatus.className = "sd-status";
+  currentLumStatus.textContent = "Current Lumiverse preset: (waiting for switch)";
   const linkInput = document.createElement("input");
   linkInput.className = "sd-select";
   linkInput.type = "text";
-  linkInput.placeholder = "e.g. My RP Preset (unknowns switch to default)";
+  linkInput.placeholder = "Leave empty to link current Lumiverse preset";
   const linkBtn = document.createElement("button");
   linkBtn.className = "sd-button";
   linkBtn.type = "button";
@@ -766,6 +770,7 @@ function setup(ctx) {
     presetSelect.value = activePreset;
     presetSchemaEditor.value = JSON.stringify(presets[activePreset] ?? {}, null, 2);
     delPresetBtn.disabled = activePreset === DEFAULT_PRESET;
+    currentLumStatus.textContent = currentLumiversePreset ? `Current Lumiverse preset: ${currentLumiversePreset}` : "Current Lumiverse preset: (waiting for switch)";
     replaceRegistry(presets[activePreset] ?? {});
     schemaEditor.value = JSON.stringify(schemaRegistry, null, 2);
   }
@@ -821,9 +826,9 @@ function setup(ctx) {
     presetStatus.textContent = `Deleted preset "${removed}" and switched to "default".`;
   });
   linkBtn.addEventListener("click", () => {
-    const lumName = linkInput.value.trim();
+    const lumName = linkInput.value.trim() || currentLumiversePreset || "";
     if (!lumName) {
-      presetStatus.textContent = "Enter a Lumiverse preset name to link.";
+      presetStatus.textContent = "No current Lumiverse preset detected yet — type a name or switch presets once.";
       return;
     }
     presetLinks[lumName.toLowerCase()] = activePreset;
@@ -849,12 +854,15 @@ function setup(ctx) {
     if (msg.presetLinks && typeof msg.presetLinks === "object") {
       presetLinks = msg.presetLinks;
     }
+    if (msg.currentLumiversePreset !== undefined) {
+      currentLumiversePreset = msg.currentLumiversePreset;
+    }
     saveLocalPresets();
     renderPresetUI();
     presetStatus.textContent = `Active preset: "${activePreset}" (synced).`;
   });
   ctx.sendToBackend?.({ type: "get_state" });
-  charsView.append(presetLabel, presetSelect, presetBtnRow, linkLabel, linkInput, linkBtn, presetSchemaEditor, savePresetBtn, presetStatus);
+  charsView.append(presetLabel, presetSelect, presetBtnRow, linkLabel, currentLumStatus, linkInput, linkBtn, presetSchemaEditor, savePresetBtn, presetStatus);
   panel.append(header, subtabs, testerView, charsView);
   tab.root.appendChild(panel);
   return () => {

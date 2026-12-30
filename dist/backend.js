@@ -367,6 +367,7 @@ var presets = {
   "blackbox-eidos-v2": structuredClone(BLACKBOX_EIDOS_V2_SCHEMA)
 };
 var activePreset = DEFAULT_PRESET;
+var currentLumiversePreset = null;
 var presetLinks = {
   threadbare: "threadbare",
   "blackbox // eidos \xB7 v2": "blackbox-eidos-v2",
@@ -401,6 +402,7 @@ async function loadState() {
       presets = saved.presets && typeof saved.presets === "object" ? saved.presets : { [DEFAULT_PRESET]: {} };
       activePreset = typeof saved.activePreset === "string" && saved.activePreset.trim() ? saved.activePreset : DEFAULT_PRESET;
       presetLinks = saved.presetLinks && typeof saved.presetLinks === "object" ? saved.presetLinks : {};
+      currentLumiversePreset = typeof saved.currentLumiversePreset === "string" ? saved.currentLumiversePreset : null;
     }
     ensureDefaultPreset();
   } catch (err) {
@@ -412,7 +414,12 @@ async function saveState() {
     return;
   ensureDefaultPreset();
   try {
-    await spindle.storage.setJson(STORAGE_KEY, { presets, activePreset, presetLinks });
+    await spindle.storage.setJson(STORAGE_KEY, {
+      presets,
+      activePreset,
+      presetLinks,
+      currentLumiversePreset
+    });
   } catch (err) {
     spindle.log.error("[SchemaDoctor] Failed to persist presets:", err);
   }
@@ -425,7 +432,8 @@ function sendStateToFrontend(userId) {
     type: "state_updated",
     presets,
     activePreset,
-    presetLinks
+    presetLinks,
+    currentLumiversePreset
   }, userId);
 }
 function isUserMessage(message) {
@@ -528,16 +536,28 @@ if (spindle.onFrontendMessage) {
     }
   });
 }
+function resolveLinkedPreset(lumName) {
+  if (!lumName)
+    return DEFAULT_PRESET;
+  const lower = lumName.toLowerCase();
+  if (presetLinks[lower] && presets[presetLinks[lower]]) {
+    return presetLinks[lower];
+  }
+  for (const [key, target] of Object.entries(presetLinks)) {
+    if (key && (lower.includes(key) || key.includes(lower)) && presets[target]) {
+      return target;
+    }
+  }
+  return DEFAULT_PRESET;
+}
 spindle.on("PRESET_CHANGED", async (payload) => {
   const lumName = extractLumiversePresetName(payload);
-  const mapped = lumName ? presetLinks[lumName.toLowerCase()] : undefined;
-  const nextPreset = mapped && presets[mapped] ? mapped : DEFAULT_PRESET;
-  if (nextPreset !== activePreset) {
-    activePreset = nextPreset;
-    await saveState();
-    sendStateToFrontend();
-    spindle.log.info(`[SchemaDoctor] Lumiverse preset "${lumName ?? "unknown"}" -> switched to schema preset "${activePreset}".`);
-  }
+  currentLumiversePreset = lumName;
+  const nextPreset = resolveLinkedPreset(lumName);
+  activePreset = nextPreset;
+  await saveState();
+  sendStateToFrontend();
+  spindle.log.info(`[SchemaDoctor] Lumiverse preset "${lumName ?? "unknown"}" -> active schema preset "${activePreset}".`);
 });
 spindle.on("GENERATION_ENDED", async (payload) => {
   if (payload.error || !payload.messageId || !payload.content)
