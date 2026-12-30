@@ -126,6 +126,34 @@ describe('repairMarkup', () => {
     expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
   });
 
+  test('fixes label typos only inside tags with allowedLabels and ignores prose', () => {
+    const schemas: SchemaRegistry = {
+      subject_status: {
+        children: [],
+        seenAsLeaf: true,
+        allowedLabels: ['Subject', 'Position', 'Physical', 'Psychological', 'Feelings'],
+      },
+    };
+    const input =
+      `Outside prose Psychosychological: untouched.\n` +
+      `<subject_status>\n` +
+      `Subject: Hero\n` +
+      `Psychosychological: Tense\n` +
+      `</subject_status>\n` +
+      `After prose Psychosychological: untouched.`;
+    const result = repairMarkup(input, schemas);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toBe(
+      `Outside prose Psychosychological: untouched.\n` +
+        `<subject_status>\n` +
+        `Subject: Hero\n` +
+        `Psychological: Tense\n` +
+        `</subject_status>\n` +
+        `After prose Psychosychological: untouched.`
+    );
+    expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
+  });
+
   test('is idempotent', () => {
     const input = '<stats hp=10><buff>Haste</STATS>';
     const once = repairMarkup(input);

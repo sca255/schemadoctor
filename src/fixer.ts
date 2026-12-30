@@ -147,6 +147,52 @@ function findFuzzyChildMatch(allowedChildren: string[], lowerTag: string): strin
   return best;
 }
 
+function fixLabelTyposInText(
+  segment: string,
+  allowedLabels: string[],
+  containerName: string,
+  fixes: string[]
+): string {
+  const lowerMap = new Map(allowedLabels.map((l) => [l.toLowerCase(), l]));
+  return segment
+    .split('\n')
+    .map((line) => {
+      const m = /^(\s*)([A-Za-z][A-Za-z0-9_\/ -]{1,32})(\s*:)/.exec(line);
+      if (!m) return line;
+
+      const [, indent, rawLabel, colon] = m;
+      const lower = rawLabel.toLowerCase();
+      if (lowerMap.has(lower)) {
+        const canonical = lowerMap.get(lower)!;
+        if (canonical !== rawLabel) {
+          fixes.push(`Fixed label casing "${rawLabel}" -> "${canonical}" in <${containerName}>`);
+          return `${indent}${canonical}${colon}${line.slice(m[0].length)}`;
+        }
+        return line;
+      }
+
+      let best: string | null = null;
+      let bestDist = Infinity;
+      for (const candidate of allowedLabels) {
+        const candLower = candidate.toLowerCase();
+        const maxLen = Math.max(candLower.length, lower.length);
+        const maxAllowed = maxLen <= 4 ? 1 : maxLen <= 8 ? 2 : Math.max(3, Math.floor(maxLen * 0.45));
+        const dist = editDistance(candLower, lower);
+        if (dist <= maxAllowed && dist < bestDist) {
+          bestDist = dist;
+          best = candidate;
+        }
+      }
+
+      if (best) {
+        fixes.push(`Fixed label typo "${rawLabel}" -> "${best}" in <${containerName}>`);
+        return `${indent}${best}${colon}${line.slice(m[0].length)}`;
+      }
+      return line;
+    })
+    .join('\n');
+}
+
 /**
  * Repair broken inline XML/HTML schema in a text response.
  */
@@ -168,12 +214,13 @@ export function repairMarkup(input: string, schemas?: SchemaRegistry): RepairRes
   let match: RegExpExecArray | null;
 
   while ((match = tagRegex.exec(text)) !== null) {
-    // Emit plain text before this tag (applying container bareTextRules if configured)
+    // Emit plain text before this tag (applying container bareTextRules & allowedLabels if configured)
     if (match.index > lastIndex) {
       let segment = text.slice(lastIndex, match.index);
       if (schemas && stack.length > 0) {
         const containerName = stack[stack.length - 1];
-        const rules = schemas[containerName.toLowerCase()]?.bareTextRules;
+        const containerSchema = schemas[containerName.toLowerCase()];
+        const rules = containerSchema?.bareTextRules;
         if (rules && rules.length > 0) {
           const trimmed = segment.trim();
           if (trimmed) {
@@ -193,6 +240,10 @@ export function repairMarkup(input: string, schemas?: SchemaRegistry): RepairRes
               }
             }
           }
+        }
+        const allowedLabels = containerSchema?.allowedLabels;
+        if (allowedLabels && allowedLabels.length > 0) {
+          segment = fixLabelTyposInText(segment, allowedLabels, containerName, fixes);
         }
       }
       out.push(segment);

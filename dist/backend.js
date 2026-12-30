@@ -125,6 +125,43 @@ function findFuzzyChildMatch(allowedChildren, lowerTag) {
   }
   return best;
 }
+function fixLabelTyposInText(segment, allowedLabels, containerName, fixes) {
+  const lowerMap = new Map(allowedLabels.map((l) => [l.toLowerCase(), l]));
+  return segment.split(`
+`).map((line) => {
+    const m = /^(\s*)([A-Za-z][A-Za-z0-9_\/ -]{1,32})(\s*:)/.exec(line);
+    if (!m)
+      return line;
+    const [, indent, rawLabel, colon] = m;
+    const lower = rawLabel.toLowerCase();
+    if (lowerMap.has(lower)) {
+      const canonical = lowerMap.get(lower);
+      if (canonical !== rawLabel) {
+        fixes.push(`Fixed label casing "${rawLabel}" -> "${canonical}" in <${containerName}>`);
+        return `${indent}${canonical}${colon}${line.slice(m[0].length)}`;
+      }
+      return line;
+    }
+    let best = null;
+    let bestDist = Infinity;
+    for (const candidate of allowedLabels) {
+      const candLower = candidate.toLowerCase();
+      const maxLen = Math.max(candLower.length, lower.length);
+      const maxAllowed = maxLen <= 4 ? 1 : maxLen <= 8 ? 2 : Math.max(3, Math.floor(maxLen * 0.45));
+      const dist = editDistance(candLower, lower);
+      if (dist <= maxAllowed && dist < bestDist) {
+        bestDist = dist;
+        best = candidate;
+      }
+    }
+    if (best) {
+      fixes.push(`Fixed label typo "${rawLabel}" -> "${best}" in <${containerName}>`);
+      return `${indent}${best}${colon}${line.slice(m[0].length)}`;
+    }
+    return line;
+  }).join(`
+`);
+}
 function repairMarkup(input, schemas) {
   if (!input || !input.includes("<")) {
     return { fixed: input, changed: false, fixes: [] };
@@ -141,7 +178,8 @@ function repairMarkup(input, schemas) {
       let segment = text.slice(lastIndex, match.index);
       if (schemas && stack.length > 0) {
         const containerName = stack[stack.length - 1];
-        const rules = schemas[containerName.toLowerCase()]?.bareTextRules;
+        const containerSchema = schemas[containerName.toLowerCase()];
+        const rules = containerSchema?.bareTextRules;
         if (rules && rules.length > 0) {
           const trimmed = segment.trim();
           if (trimmed) {
@@ -157,6 +195,10 @@ function repairMarkup(input, schemas) {
               } catch {}
             }
           }
+        }
+        const allowedLabels = containerSchema?.allowedLabels;
+        if (allowedLabels && allowedLabels.length > 0) {
+          segment = fixLabelTyposInText(segment, allowedLabels, containerName, fixes);
         }
       }
       out.push(segment);
@@ -291,9 +333,28 @@ var BLACKBOX_EIDOS_V2_SCHEMA = {
   fork_protocol: { children: [], seenAsLeaf: true },
   matrix_choices: { children: [], seenAsLeaf: true },
   matrix_menu_mode: { children: [], seenAsLeaf: true },
-  surface_scan: { children: [], seenAsLeaf: true },
+  surface_scan: {
+    children: [],
+    seenAsLeaf: true,
+    allowedLabels: ["Location", "Time", "Weather", "Position", "Emotion", "Feelings", "Thoughts"]
+  },
   entity_scan: { children: [], seenAsLeaf: true },
-  subject_status: { children: [], seenAsLeaf: true },
+  subject_status: {
+    children: [],
+    seenAsLeaf: true,
+    allowedLabels: [
+      "Subject",
+      "Position",
+      "Wounds",
+      "Physical",
+      "Psychological",
+      "Feelings",
+      "Held/Equipped",
+      "Key Inventory",
+      "Active Effects",
+      "Countdown"
+    ]
+  },
   core_commentary: { children: [], seenAsLeaf: true },
   parasite_feed: { children: [], seenAsLeaf: true },
   intrusion_signal: { children: [], seenAsLeaf: true },

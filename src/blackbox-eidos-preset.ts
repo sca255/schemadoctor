@@ -25,9 +25,28 @@ export const BLACKBOX_EIDOS_V2_SCHEMA: SchemaRegistry = {
   matrix_menu_mode: { children: [], seenAsLeaf: true },
 
   // Dock children & pre-prose scan
-  surface_scan: { children: [], seenAsLeaf: true },
+  surface_scan: {
+    children: [],
+    seenAsLeaf: true,
+    allowedLabels: ['Location', 'Time', 'Weather', 'Position', 'Emotion', 'Feelings', 'Thoughts'],
+  },
   entity_scan: { children: [], seenAsLeaf: true },
-  subject_status: { children: [], seenAsLeaf: true },
+  subject_status: {
+    children: [],
+    seenAsLeaf: true,
+    allowedLabels: [
+      'Subject',
+      'Position',
+      'Wounds',
+      'Physical',
+      'Psychological',
+      'Feelings',
+      'Held/Equipped',
+      'Key Inventory',
+      'Active Effects',
+      'Countdown',
+    ],
+  },
   core_commentary: { children: [], seenAsLeaf: true },
   parasite_feed: { children: [], seenAsLeaf: true },
   intrusion_signal: { children: [], seenAsLeaf: true },

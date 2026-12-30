@@ -20,6 +20,11 @@ export interface TagSchema {
   seenAsLeaf: boolean;
   /** Optional rules to wrap stray bare text inside this container tag. */
   bareTextRules?: BareTextRule[];
+  /**
+   * Optional expected `Label:` line prefixes directly inside this tag.
+   * Typo'd labels are fuzzy-corrected only inside this tag; normal prose is never touched.
+   */
+  allowedLabels?: string[];
 }
 
 export type SchemaRegistry = Record<string, TagSchema>;
