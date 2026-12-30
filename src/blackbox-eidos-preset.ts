@@ -2,24 +2,32 @@ import type { SchemaRegistry } from './schema-store';
 
 /**
  * Built-in schema preset for BLACKBOX // EiDOS · V2.
+ * Includes CYOA (<fork_protocol>, <matrix_choices>, <matrix_menu_mode>),
+ * <neural_dock>, <surface_scan>, <subject_status>, commentary feeds,
+ * <bb_ui> game tags, and eidos_* narrative tags.
  */
 export const BLACKBOX_EIDOS_V2_SCHEMA: SchemaRegistry = {
   neural_dock: {
     children: [
-      'surface_scan',
-      'subject_status',
       'fork_protocol',
       'core_commentary',
       'parasite_feed',
       'intrusion_signal',
       'error_bloom',
+      'subject_status',
       'deep_archive',
     ],
     seenAsLeaf: false,
   },
-  surface_scan: { children: [], seenAsLeaf: true },
-  subject_status: { children: [], seenAsLeaf: true },
+  // CYOA (Standard & Matrix modes)
   fork_protocol: { children: [], seenAsLeaf: true },
+  matrix_choices: { children: [], seenAsLeaf: true },
+  matrix_menu_mode: { children: [], seenAsLeaf: true },
+
+  // Dock children & pre-prose scan
+  surface_scan: { children: [], seenAsLeaf: true },
+  entity_scan: { children: [], seenAsLeaf: true },
+  subject_status: { children: [], seenAsLeaf: true },
   core_commentary: { children: [], seenAsLeaf: true },
   parasite_feed: { children: [], seenAsLeaf: true },
   intrusion_signal: { children: [], seenAsLeaf: true },
@@ -28,7 +36,6 @@ export const BLACKBOX_EIDOS_V2_SCHEMA: SchemaRegistry = {
 
   cognition_trace: { children: [], seenAsLeaf: true },
   narrative_draft: { children: [], seenAsLeaf: true },
-  matrix_choices: { children: [], seenAsLeaf: true },
   eidos_thought: { children: [], seenAsLeaf: true },
   eidos_dialogue: { children: [], seenAsLeaf: true },
   eidos_codex: { children: [], seenAsLeaf: true },
