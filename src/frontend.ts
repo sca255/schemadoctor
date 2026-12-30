@@ -1,4 +1,5 @@
 import { repairMarkup } from './fixer';
+import { BLACKBOX_EIDOS_V2_SCHEMA } from './blackbox-eidos-preset';
 import { learnSchemas, type SchemaRegistry } from './schema-store';
 import { THREADBARE_SCHEMA } from './threadbare-preset';
 import type { SpindleFrontendContext } from './types';
@@ -332,10 +333,13 @@ export function setup(ctx: SpindleFrontendContext) {
   let presets: Record<string, SchemaRegistry> = {
     [DEFAULT_PRESET]: {},
     threadbare: structuredClone(THREADBARE_SCHEMA),
+    'blackbox-eidos-v2': structuredClone(BLACKBOX_EIDOS_V2_SCHEMA),
   };
   let activePreset = DEFAULT_PRESET;
   let presetLinks: Record<string, string> = {
     threadbare: 'threadbare',
+    'blackbox // eidos · v2': 'blackbox-eidos-v2',
+    'blackbox-eidos-v2': 'blackbox-eidos-v2',
   };
 
   function loadLocalPresets() {

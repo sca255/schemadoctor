@@ -1,4 +1,5 @@
 import { repairMarkup } from './fixer';
+import { BLACKBOX_EIDOS_V2_SCHEMA } from './blackbox-eidos-preset';
 import type { SchemaRegistry } from './schema-store';
 import { THREADBARE_SCHEMA } from './threadbare-preset';
 import type { SpindleMessage, SpindlePresetChangedPayload } from './types';
@@ -17,10 +18,13 @@ interface PersistedState {
 let presets: Record<string, SchemaRegistry> = {
   [DEFAULT_PRESET]: {},
   threadbare: structuredClone(THREADBARE_SCHEMA),
+  'blackbox-eidos-v2': structuredClone(BLACKBOX_EIDOS_V2_SCHEMA),
 };
 let activePreset = DEFAULT_PRESET;
 let presetLinks: Record<string, string> = {
   threadbare: 'threadbare',
+  'blackbox // eidos · v2': 'blackbox-eidos-v2',
+  'blackbox-eidos-v2': 'blackbox-eidos-v2',
 };
 
 function ensureDefaultPreset(): void {
@@ -29,6 +33,9 @@ function ensureDefaultPreset(): void {
   }
   if (!presets.threadbare) {
     presets.threadbare = structuredClone(THREADBARE_SCHEMA);
+  }
+  if (!presets['blackbox-eidos-v2']) {
+    presets['blackbox-eidos-v2'] = structuredClone(BLACKBOX_EIDOS_V2_SCHEMA);
   }
   if (!presets[activePreset]) {
     activePreset = DEFAULT_PRESET;

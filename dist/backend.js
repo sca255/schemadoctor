@@ -274,6 +274,51 @@ function repairMarkup(input, schemas) {
   return { fixed, changed, fixes };
 }
 
+// src/blackbox-eidos-preset.ts
+var BLACKBOX_EIDOS_V2_SCHEMA = {
+  neural_dock: {
+    children: [
+      "surface_scan",
+      "subject_status",
+      "fork_protocol",
+      "core_commentary",
+      "parasite_feed",
+      "intrusion_signal",
+      "error_bloom",
+      "deep_archive"
+    ],
+    seenAsLeaf: false
+  },
+  surface_scan: { children: [], seenAsLeaf: true },
+  subject_status: { children: [], seenAsLeaf: true },
+  fork_protocol: { children: [], seenAsLeaf: true },
+  core_commentary: { children: [], seenAsLeaf: true },
+  parasite_feed: { children: [], seenAsLeaf: true },
+  intrusion_signal: { children: [], seenAsLeaf: true },
+  error_bloom: { children: [], seenAsLeaf: true },
+  deep_archive: { children: [], seenAsLeaf: true },
+  cognition_trace: { children: [], seenAsLeaf: true },
+  narrative_draft: { children: [], seenAsLeaf: true },
+  matrix_choices: { children: [], seenAsLeaf: true },
+  eidos_thought: { children: [], seenAsLeaf: true },
+  eidos_dialogue: { children: [], seenAsLeaf: true },
+  eidos_codex: { children: [], seenAsLeaf: true },
+  eidos_subtext: { children: [], seenAsLeaf: true },
+  eidos_motif: { children: [], seenAsLeaf: true },
+  eidos_chapter: { children: [], seenAsLeaf: true },
+  eidos_chapter_end: { children: [], seenAsLeaf: true },
+  eidos_scene_break: { children: [], seenAsLeaf: true },
+  bb_ui: { children: ["bb_rules", "bb_ref", "bb_redact", "bb_glitch"], seenAsLeaf: false },
+  bb_rules: { children: [], seenAsLeaf: true },
+  bb_ref: { children: [], seenAsLeaf: true },
+  bb_redact: { children: [], seenAsLeaf: true },
+  bb_glitch: { children: [], seenAsLeaf: true },
+  bb_roll: { children: [], seenAsLeaf: true },
+  bb_event: { children: [], seenAsLeaf: true },
+  bb_flag: { children: [], seenAsLeaf: true },
+  bb_milestone: { children: [], seenAsLeaf: true }
+};
+
 // src/threadbare-preset.ts
 var THREADBARE_SCHEMA = {
   scenecard: { children: ["sc-scene", "sc-user", "sc-cast", "sc-stella"], seenAsLeaf: false },
@@ -317,11 +362,14 @@ var STORAGE_KEY = "schema_doctor_presets_v2.json";
 var DEFAULT_PRESET = "default";
 var presets = {
   [DEFAULT_PRESET]: {},
-  threadbare: structuredClone(THREADBARE_SCHEMA)
+  threadbare: structuredClone(THREADBARE_SCHEMA),
+  "blackbox-eidos-v2": structuredClone(BLACKBOX_EIDOS_V2_SCHEMA)
 };
 var activePreset = DEFAULT_PRESET;
 var presetLinks = {
-  threadbare: "threadbare"
+  threadbare: "threadbare",
+  "blackbox // eidos \xB7 v2": "blackbox-eidos-v2",
+  "blackbox-eidos-v2": "blackbox-eidos-v2"
 };
 function ensureDefaultPreset() {
   if (!presets[DEFAULT_PRESET]) {
@@ -329,6 +377,9 @@ function ensureDefaultPreset() {
   }
   if (!presets.threadbare) {
     presets.threadbare = structuredClone(THREADBARE_SCHEMA);
+  }
+  if (!presets["blackbox-eidos-v2"]) {
+    presets["blackbox-eidos-v2"] = structuredClone(BLACKBOX_EIDOS_V2_SCHEMA);
   }
   if (!presets[activePreset]) {
     activePreset = DEFAULT_PRESET;
