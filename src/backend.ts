@@ -1,8 +1,10 @@
+import type { SpindleAPI } from 'lumiverse-spindle-types';
 import { repairMarkup } from './fixer';
 import { BLACKBOX_EIDOS_V2_SCHEMA } from './blackbox-eidos-preset';
 import type { SchemaRegistry } from './schema-store';
 import { THREADBARE_SCHEMA } from './threadbare-preset';
-import type { SpindleMessage, SpindlePresetChangedPayload } from './types';
+
+declare const spindle: SpindleAPI;
 
 const EXTENSION_ID = 'schema_doctor';
 const STORAGE_KEY = 'schema_doctor_presets_v2.json';
@@ -105,17 +107,25 @@ function sendStateToFrontend(userId?: string): void {
   );
 }
 
-function isUserMessage(message: SpindleMessage): boolean {
+interface SimpleMessage {
+  id: string;
+  role?: string;
+  is_user?: boolean;
+  content: string;
+  metadata?: Record<string, unknown>;
+}
+
+function isUserMessage(message: SimpleMessage): boolean {
   if (typeof message.is_user === 'boolean') return message.is_user;
   return message.role === 'user';
 }
 
-function alreadyProcessed(message: SpindleMessage, content: string): boolean {
+function alreadyProcessed(message: SimpleMessage, content: string): boolean {
   const own = message.metadata?.[EXTENSION_ID] as { contentHash?: string } | undefined;
   return own?.contentHash === content;
 }
 
-async function handleMessage(chatId: string, message: SpindleMessage): Promise<void> {
+async function handleMessage(chatId: string, message: SimpleMessage): Promise<void> {
   if (!message?.id || !message.content) return;
   if (isUserMessage(message)) return;
   if (alreadyProcessed(message, message.content)) return;
@@ -145,7 +155,7 @@ async function handleMessage(chatId: string, message: SpindleMessage): Promise<v
 }
 
 async function extractLumiversePresetName(
-  payload: SpindlePresetChangedPayload
+  payload: Record<string, unknown> | null | undefined
 ): Promise<string | null> {
   const directName = payload?.presetName ?? payload?.name ?? payload?.preset;
   if (typeof directName === 'string' && directName.trim()) {

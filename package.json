@@ -8,6 +8,7 @@
     "test": "bun test"
   },
   "devDependencies": {
+    "lumiverse-spindle-types": "^0.6.88",
     "typescript": "^5.0.0"
   }
 }

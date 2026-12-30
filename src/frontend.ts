@@ -1,8 +1,8 @@
+import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
 import { repairMarkup } from './fixer';
 import { BLACKBOX_EIDOS_V2_SCHEMA } from './blackbox-eidos-preset';
 import { learnSchemas, type SchemaRegistry } from './schema-store';
 import { THREADBARE_SCHEMA } from './threadbare-preset';
-import type { SpindleFrontendContext } from './types';
 
 const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg>`;
 
