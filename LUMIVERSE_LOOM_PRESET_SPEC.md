@@ -123,7 +123,8 @@ Each regex script in `extensions.regex_scripts` supports:
 ```
 
 ### Regex Authoring Tips (Especially for Local Models)
-1. **Prefer simple, flat XML tags** over cryptic pipe/bracket formats like `BB8|1|clock|open|ok|yes`.
+1. **Valid `scope` values are ONLY `"global"`, `"character"`, or `"chat"`** — NEVER `"preset"`. Lumiverse binds preset-bundled regex scripts automatically via `preset_id` on import, so always use `"scope": "global"` with `"scope_id": null` inside `extensions.regex_scripts[]`.
+2. **Prefer simple, flat XML tags** over cryptic pipe/bracket formats like `BB8|1|clock|open|ok|yes`.
 2. **Use `placement: ["ai_output"]`** and `target: ["display"]` for UI card rendering so the raw XML remains clean in chat history for editing and context.
 3. **Avoid fragile nested lookaheads** — use lazy matches (`[\s\S]*?`) and make optional fields truly optional (`(?:...)?`).
 4. **Keep `run_on_edit: true`** so edits and **SchemaDoctor** repairs immediately re-render the card.
