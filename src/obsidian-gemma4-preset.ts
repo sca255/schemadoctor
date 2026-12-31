@@ -12,6 +12,13 @@ export const OBSIDIAN_GEMMA4_SCHEMA: SchemaRegistry = {
   hud: {
     children: ['carry', 'scene', 'user', 'cast', 'threads', 'clocks', 'canon'],
     seenAsLeaf: false,
+    wrapRules: [
+      {
+        pattern: '(<\\/scene>\\s*)(?!<user\\b)(?:[^\\r\\n<]{1,60})?(<attire>[\\s\\S]*?<\\/inv>)(?!\\s*<\\/user>)',
+        replace: '$1<user>$2</user>',
+        description: 'Wrapped missing <user>...</user> inside <hud>',
+      },
+    ],
   },
   carry: { children: [], seenAsLeaf: true },
   scene: { children: ['time', 'loc', 'mood', 'phase'], seenAsLeaf: false },

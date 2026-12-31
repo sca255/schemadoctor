@@ -200,9 +200,18 @@ describe('repairMarkup', () => {
     expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
   });
 
-  test('wraps missing <user>...</user> when LLM emits player name inside <hud>', () => {
+  test('applies generic wrapRules configured on any schema preset', () => {
     const schemas: SchemaRegistry = {
-      hud: { children: ['scene', 'user', 'cast'], seenAsLeaf: false },
+      hud: {
+        children: ['scene', 'user', 'cast'],
+        seenAsLeaf: false,
+        wrapRules: [
+          {
+            pattern: '(<\\/scene>\\s*)(?!<user\\b)(?:[^\\r\\n<]{1,60})?(<attire>[\\s\\S]*?<\\/inv>)(?!\\s*<\\/user>)',
+            replace: '$1<user>$2</user>',
+          },
+        ],
+      },
       scene: { children: ['time', 'loc', 'mood'], seenAsLeaf: false },
       user: { children: ['attire', 'pos', 'state', 'inv'], seenAsLeaf: false },
     };

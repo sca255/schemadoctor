@@ -22,6 +22,15 @@ export interface LineRule {
   description?: string;
 }
 
+export interface WrapRule {
+  /** Regex pattern matching a multi-tag region missing its wrapper inside this schema. */
+  pattern: string;
+  /** Replacement string (e.g. "$1<user>$2</user>"). */
+  replace: string;
+  /** Optional human-readable description shown in repair logs. */
+  description?: string;
+}
+
 export interface TagSchema {
   /** Direct child tag names observed inside this tag (lowercased). */
   children: string[];
@@ -36,6 +45,8 @@ export interface TagSchema {
   allowedLabels?: string[];
   /** Optional regex replacement rules applied per line directly inside this tag. */
   lineRules?: LineRule[];
+  /** Optional multi-line/multi-tag regex rules for wrapping missing container tags. */
+  wrapRules?: WrapRule[];
 }
 
 export type SchemaRegistry = Record<string, TagSchema>;

@@ -210,20 +210,25 @@ export function repairMarkup(input: string, schemas?: SchemaRegistry): RepairRes
   const fixes: string[] = [];
   let { text, spans } = protectCodeSpans(input);
 
-  // Repair missing <user>...</user> wrapper inside <hud> when LLM replaces <user> with player name
-  if (schemas?.hud?.children.includes('user')) {
-    const wrapped = text.replace(
-      /(<\/scene>\s*)(?!<user\b)([^\r\n<]{1,60})?(<attire>[\s\S]*?<\/inv>)(?!\s*<\/user>)/i,
-      (_m, sceneClose: string, namePrefix: string | undefined, body: string) => {
-        fixes.push(
-          namePrefix?.trim()
-            ? `Wrapped "${namePrefix.trim()}" <attire>...</inv> inside <hud> with <user>...</user>`
-            : 'Wrapped bare <attire>...</inv> inside <hud> with <user>...</user>'
-        );
-        return `${sceneClose}<user>${body}</user>`;
+  // Apply generic schema-configured wrapRules (preset-agnostic)
+  if (schemas) {
+    for (const [tag, entry] of Object.entries(schemas)) {
+      if (!entry.wrapRules || entry.wrapRules.length === 0) continue;
+      for (const rule of entry.wrapRules) {
+        try {
+          const re = new RegExp(rule.pattern, 'i');
+          if (re.test(text)) {
+            const next = text.replace(re, rule.replace);
+            if (next !== text) {
+              text = next;
+              fixes.push(rule.description ?? `Applied wrapRule for <${tag}>`);
+            }
+          }
+        } catch {
+          // Ignore invalid user regex patterns
+        }
       }
-    );
-    text = wrapped;
+    }
   }
 
   // Match XML/HTML tags (comments, closing tags, opening/self-closing tags)

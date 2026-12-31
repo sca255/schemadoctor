@@ -221,12 +221,23 @@ function repairMarkup(input, schemas) {
   }
   const fixes = [];
   let { text, spans } = protectCodeSpans(input);
-  if (schemas?.hud?.children.includes("user")) {
-    const wrapped = text.replace(/(<\/scene>\s*)(?!<user\b)([^\r\n<]{1,60})?(<attire>[\s\S]*?<\/inv>)(?!\s*<\/user>)/i, (_m, sceneClose, namePrefix, body) => {
-      fixes.push(namePrefix?.trim() ? `Wrapped "${namePrefix.trim()}" <attire>...</inv> inside <hud> with <user>...</user>` : "Wrapped bare <attire>...</inv> inside <hud> with <user>...</user>");
-      return `${sceneClose}<user>${body}</user>`;
-    });
-    text = wrapped;
+  if (schemas) {
+    for (const [tag, entry] of Object.entries(schemas)) {
+      if (!entry.wrapRules || entry.wrapRules.length === 0)
+        continue;
+      for (const rule of entry.wrapRules) {
+        try {
+          const re = new RegExp(rule.pattern, "i");
+          if (re.test(text)) {
+            const next = text.replace(re, rule.replace);
+            if (next !== text) {
+              text = next;
+              fixes.push(rule.description ?? `Applied wrapRule for <${tag}>`);
+            }
+          }
+        } catch {}
+      }
+    }
   }
   const tagRegex = /(<!--[\s\S]*?-->)|(<\/\s*([a-zA-Z][a-zA-Z0-9_.:-]*)\s*>)|(<([a-zA-Z][a-zA-Z0-9_.:-]*)((?:\s+[^<>]*)?)(\/?)\s*>)/g;
   const stack = [];
@@ -490,7 +501,14 @@ var OBSIDIAN_GEMMA4_SCHEMA = {
   prop: { children: [], seenAsLeaf: true },
   hud: {
     children: ["carry", "scene", "user", "cast", "threads", "clocks", "canon"],
-    seenAsLeaf: false
+    seenAsLeaf: false,
+    wrapRules: [
+      {
+        pattern: "(<\\/scene>\\s*)(?!<user\\b)(?:[^\\r\\n<]{1,60})?(<attire>[\\s\\S]*?<\\/inv>)(?!\\s*<\\/user>)",
+        replace: "$1<user>$2</user>",
+        description: "Wrapped missing <user>...</user> inside <hud>"
+      }
+    ]
   },
   carry: { children: [], seenAsLeaf: true },
   scene: { children: ["time", "loc", "mood", "phase"], seenAsLeaf: false },
