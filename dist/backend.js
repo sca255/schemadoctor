@@ -592,8 +592,12 @@ function mergeBuiltInRules(target, source) {
     if (srcEntry.lineRules && (!target[tag].lineRules || target[tag].lineRules.length === 0)) {
       target[tag].lineRules = structuredClone(srcEntry.lineRules);
     }
-    if (srcEntry.wrapRules && (!target[tag].wrapRules || target[tag].wrapRules.length === 0)) {
-      target[tag].wrapRules = structuredClone(srcEntry.wrapRules);
+    if (srcEntry.wrapRules) {
+      const existing = target[tag].wrapRules;
+      const isOldUserRule = Array.isArray(existing) && existing.some((r) => typeof r.replace === "string" && r.replace.includes("<user>"));
+      if (!existing || existing.length === 0 || isOldUserRule) {
+        target[tag].wrapRules = structuredClone(srcEntry.wrapRules);
+      }
     }
   }
 }
