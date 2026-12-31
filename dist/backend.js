@@ -446,7 +446,17 @@ var BLACKBOX_EIDOS_V2_SCHEMA = {
 // src/obsidian-gemma4-preset.ts
 var OBSIDIAN_GEMMA4_SCHEMA = {
   plan: { children: [], seenAsLeaf: true },
-  tracker: { children: [], seenAsLeaf: true },
+  tracker: {
+    children: [],
+    seenAsLeaf: true,
+    lineRules: [
+      {
+        pattern: "^(\\s*\\d{1,2}:\\d{2}(?:\\s*[APap][Mm])?)\\s*,\\s*([^|\\r\\n]+\\|[^|\\r\\n]+\\|[^|\\r\\n]+)\\s*$",
+        replace: "$1 | $2",
+        description: "Fixed missing pipe separator in <tracker>"
+      }
+    ]
+  },
   thought: { children: [], seenAsLeaf: true },
   prop: { children: [], seenAsLeaf: true },
   hud: {

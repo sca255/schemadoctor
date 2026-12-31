@@ -5,7 +5,17 @@ import type { SchemaRegistry } from './schema-store';
  */
 export const OBSIDIAN_GEMMA4_SCHEMA: SchemaRegistry = {
   plan: { children: [], seenAsLeaf: true },
-  tracker: { children: [], seenAsLeaf: true },
+  tracker: {
+    children: [],
+    seenAsLeaf: true,
+    lineRules: [
+      {
+        pattern: '^(\\s*\\d{1,2}:\\d{2}(?:\\s*[APap][Mm])?)\\s*,\\s*([^|\\r\\n]+\\|[^|\\r\\n]+\\|[^|\\r\\n]+)\\s*$',
+        replace: '$1 | $2',
+        description: 'Fixed missing pipe separator in <tracker>',
+      },
+    ],
+  },
   thought: { children: [], seenAsLeaf: true },
   prop: { children: [], seenAsLeaf: true },
 
