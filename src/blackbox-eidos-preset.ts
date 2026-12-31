@@ -61,6 +61,11 @@ export const BLACKBOX_EIDOS_V2_SCHEMA: SchemaRegistry = {
         description: 'Removed brackets around BB8 sequence number in <deep_archive>',
       },
       {
+        pattern: '^\\[([AFICPKLTRMQD]\\d{3,6})\\s+(?!player\\]|creator\\])([^\\]\\r\\n]+)\\]\\s*(.*)$',
+        replace: '[$1 player] $2: $3',
+        description: 'Normalized BB8 record scope to "player" in <deep_archive>',
+      },
+      {
         pattern: '^(\\s*(?:state|source|via|owner|subject|status|notice|reading|due):\\s*)\\[([^\\]\\r\\n]+)\\]\\s*$',
         replace: '$1$2',
         description: 'Removed brackets around field value in <deep_archive>',

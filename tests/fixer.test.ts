@@ -181,17 +181,21 @@ describe('repairMarkup', () => {
             replace: '$1$2$3',
           },
           {
+            pattern: '^\\[([AFICPKLTRMQD]\\d{3,6})\\s+(?!player\\]|creator\\])([^\\]\\r\\n]+)\\]\\s*(.*)$',
+            replace: '[$1 player] $2: $3',
+          },
+          {
             pattern: '^(\\s*(?:state|source|via):\\s*)\\[([^\\]\\r\\n]+)\\]\\s*$',
             replace: '$1$2',
           },
         ],
       },
     };
-    const input = `<deep_archive>\nBB8|[2]|clock|open|ok|yes\nNEXT|999\nstate: [completed]\nsource: [R002]\nvia: [seeding event]\nEND_BB8\n</deep_archive>`;
+    const input = `<deep_archive>\nBB8|[2]|clock|open|ok|yes\nNEXT|999\n[I001 Johanna] Seeking pregnancy\nstate: [completed]\nsource: [R002]\nvia: [seeding event]\nEND_BB8\n</deep_archive>`;
     const result = repairMarkup(input, schemas);
     expect(result.changed).toBe(true);
     expect(result.fixed).toBe(
-      `<deep_archive>\nBB8|2|clock|open|ok|yes\nNEXT|999\nstate: completed\nsource: R002\nvia: seeding event\nEND_BB8\n</deep_archive>`
+      `<deep_archive>\nBB8|2|clock|open|ok|yes\nNEXT|999\n[I001 player] Johanna: Seeking pregnancy\nstate: completed\nsource: R002\nvia: seeding event\nEND_BB8\n</deep_archive>`
     );
     expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
   });
