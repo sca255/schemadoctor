@@ -473,6 +473,7 @@ var presets = {
 };
 var activePreset = DEFAULT_PRESET;
 var currentLumiversePreset = null;
+var lastChatId = null;
 var presetLinks = {
   threadbare: "threadbare",
   "blackbox // eidos \xB7 v2": "blackbox-eidos-v2",
@@ -608,18 +609,21 @@ async function syncActiveLumiversePreset(chatId, userId) {
     spindle.log.warn("[SchemaDoctor] Failed to query active Lumiverse preset:", err);
   }
 }
-async function handleMessage(chatId, message) {
+async function handleMessage(chatId, message, force = false) {
   if (!message?.id || !message.content)
-    return;
+    return false;
   if (isUserMessage(message))
-    return;
-  if (alreadyProcessed(message, message.content))
-    return;
-  await syncActiveLumiversePreset(chatId);
+    return false;
+  if (!force && alreadyProcessed(message, message.content))
+    return false;
+  lastChatId = chatId;
+  if (!force) {
+    await syncActiveLumiversePreset(chatId);
+  }
   const activeSchema = getActiveSchema();
   const result = repairMarkup(message.content, activeSchema);
   if (!result.changed)
-    return;
+    return false;
   try {
     await spindle.chat.updateMessage(chatId, message.id, {
       content: result.fixed,
@@ -632,8 +636,61 @@ async function handleMessage(chatId, message) {
       }
     });
     spindle.log.info(`[SchemaDoctor] Repaired ${result.fixes.length} issue(s) in message ${message.id} using preset "${activePreset}".`);
+    return true;
   } catch (err) {
     spindle.log.error(`[SchemaDoctor] Failed to update message ${message.id}:`, err);
+    return false;
+  }
+}
+async function resolveCurrentChatId(userId) {
+  if (lastChatId)
+    return lastChatId;
+  if (spindle.chats?.list) {
+    try {
+      const res = await spindle.chats.list({ limit: 1, userId });
+      const firstId = res?.data?.[0]?.id;
+      if (firstId)
+        return firstId;
+    } catch (err) {
+      spindle.log.warn("[SchemaDoctor] Failed to list chats:", err);
+    }
+  }
+  return null;
+}
+async function fixFullChat(userId) {
+  const chatId = await resolveCurrentChatId(userId);
+  if (!chatId) {
+    spindle.sendToFrontend?.({ type: "fix_full_chat_done", error: "No active chat found yet." }, userId);
+    return;
+  }
+  await syncActiveLumiversePreset(chatId, userId);
+  try {
+    const messages = await spindle.chat.getMessages(chatId);
+    let fixedCount = 0;
+    let totalCount = 0;
+    for (const msg of messages) {
+      const simple = {
+        id: msg.id,
+        role: msg.role,
+        is_user: msg.is_user,
+        content: msg.content ?? "",
+        metadata: msg.metadata
+      };
+      if (isUserMessage(simple) || !simple.content)
+        continue;
+      totalCount++;
+      const didFix = await handleMessage(chatId, simple, true);
+      if (didFix)
+        fixedCount++;
+    }
+    spindle.sendToFrontend?.({ type: "fix_full_chat_done", chatId, fixedCount, totalCount }, userId);
+    spindle.log.info(`[SchemaDoctor] Full chat repair on ${chatId}: fixed ${fixedCount}/${totalCount} assistant message(s).`);
+  } catch (err) {
+    spindle.log.error(`[SchemaDoctor] Failed to fix full chat ${chatId}:`, err);
+    spindle.sendToFrontend?.({
+      type: "fix_full_chat_done",
+      error: err instanceof Error ? err.message : String(err)
+    }, userId);
   }
 }
 loadState();
@@ -642,6 +699,10 @@ if (spindle.onFrontendMessage) {
     const msg = raw;
     if (!msg || typeof msg !== "object")
       return;
+    if (msg.type === "fix_full_chat") {
+      await fixFullChat(userId);
+      return;
+    }
     if (msg.type === "get_state") {
       await syncActiveLumiversePreset(undefined, userId);
       sendStateToFrontend(userId);
@@ -711,6 +772,12 @@ function resolveLinkedPreset(lumName) {
   }
   return DEFAULT_PRESET;
 }
+spindle.on("CHAT_SWITCHED", (payload) => {
+  const id = payload?.chatId;
+  if (typeof id === "string" && id.trim()) {
+    lastChatId = id.trim();
+  }
+});
 spindle.on("GENERATION_ENDED", async (payload) => {
   if (payload.error || !payload.messageId || !payload.content)
     return;

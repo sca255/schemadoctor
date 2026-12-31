@@ -857,6 +857,10 @@ function setup(ctx) {
   savePresetBtn.className = "sd-button";
   savePresetBtn.type = "button";
   savePresetBtn.textContent = "Save Preset Schema";
+  const fixChatBtn = document.createElement("button");
+  fixChatBtn.className = "sd-button";
+  fixChatBtn.type = "button";
+  fixChatBtn.textContent = "Fix Full Chat";
   const presetStatus = document.createElement("div");
   presetStatus.className = "sd-status";
   function renderPresetUI() {
@@ -945,10 +949,22 @@ function setup(ctx) {
     });
     presetStatus.textContent = `Linked Lumiverse preset "${lumName}" -> "${activePreset}".`;
   });
+  fixChatBtn.addEventListener("click", () => {
+    presetStatus.textContent = "Repairing all assistant messages in current chat...";
+    fixChatBtn.disabled = true;
+    ctx.sendToBackend?.({ type: "fix_full_chat" });
+  });
   renderPresetUI();
   const unsubBackend = ctx.onBackendMessage?.((raw) => {
     const msg = raw;
-    if (!msg || msg.type !== "state_updated")
+    if (!msg)
+      return;
+    if (msg.type === "fix_full_chat_done") {
+      fixChatBtn.disabled = false;
+      presetStatus.textContent = msg.error ? `Fix Full Chat failed: ${msg.error}` : `Repaired ${msg.fixedCount ?? 0} of ${msg.totalCount ?? 0} assistant message(s).`;
+      return;
+    }
+    if (msg.type !== "state_updated")
       return;
     if (msg.presets && typeof msg.presets === "object") {
       presets = msg.presets;
@@ -967,7 +983,7 @@ function setup(ctx) {
     presetStatus.textContent = `Active preset: "${activePreset}" (synced).`;
   });
   ctx.sendToBackend?.({ type: "get_state" });
-  charsView.append(presetLabel, presetSelect, presetBtnRow, linkLabel, currentLumStatus, linkInput, linkBtn, presetSchemaEditor, savePresetBtn, presetStatus);
+  charsView.append(presetLabel, presetSelect, presetBtnRow, linkLabel, currentLumStatus, linkInput, linkBtn, presetSchemaEditor, savePresetBtn, fixChatBtn, presetStatus);
   panel.append(header, subtabs, testerView, charsView);
   tab.root.appendChild(panel);
   return () => {

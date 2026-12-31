@@ -426,6 +426,11 @@ export function setup(ctx: SpindleFrontendContext) {
   savePresetBtn.type = 'button';
   savePresetBtn.textContent = 'Save Preset Schema';
 
+  const fixChatBtn = document.createElement('button');
+  fixChatBtn.className = 'sd-button';
+  fixChatBtn.type = 'button';
+  fixChatBtn.textContent = 'Fix Full Chat';
+
   const presetStatus = document.createElement('div');
   presetStatus.className = 'sd-status';
 
@@ -523,6 +528,12 @@ export function setup(ctx: SpindleFrontendContext) {
     presetStatus.textContent = `Linked Lumiverse preset "${lumName}" -> "${activePreset}".`;
   });
 
+  fixChatBtn.addEventListener('click', () => {
+    presetStatus.textContent = 'Repairing all assistant messages in current chat...';
+    fixChatBtn.disabled = true;
+    ctx.sendToBackend?.({ type: 'fix_full_chat' });
+  });
+
   renderPresetUI();
 
   // Sync live state from backend
@@ -533,8 +544,21 @@ export function setup(ctx: SpindleFrontendContext) {
       activePreset?: string;
       presetLinks?: Record<string, string>;
       currentLumiversePreset?: string | null;
+      fixedCount?: number;
+      totalCount?: number;
+      error?: string;
     } | null;
-    if (!msg || msg.type !== 'state_updated') return;
+    if (!msg) return;
+
+    if (msg.type === 'fix_full_chat_done') {
+      fixChatBtn.disabled = false;
+      presetStatus.textContent = msg.error
+        ? `Fix Full Chat failed: ${msg.error}`
+        : `Repaired ${msg.fixedCount ?? 0} of ${msg.totalCount ?? 0} assistant message(s).`;
+      return;
+    }
+
+    if (msg.type !== 'state_updated') return;
 
     if (msg.presets && typeof msg.presets === 'object') {
       presets = msg.presets;
@@ -565,6 +589,7 @@ export function setup(ctx: SpindleFrontendContext) {
     linkBtn,
     presetSchemaEditor,
     savePresetBtn,
+    fixChatBtn,
     presetStatus
   );
 

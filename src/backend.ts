@@ -25,6 +25,7 @@ let presets: Record<string, SchemaRegistry> = {
 };
 let activePreset = DEFAULT_PRESET;
 let currentLumiversePreset: string | null = null;
+let lastChatId: string | null = null;
 let presetLinks: Record<string, string> = {
   threadbare: 'threadbare',
   'blackbox // eidos · v2': 'blackbox-eidos-v2',
@@ -188,17 +189,24 @@ async function syncActiveLumiversePreset(chatId?: string, userId?: string): Prom
   }
 }
 
-async function handleMessage(chatId: string, message: SimpleMessage): Promise<void> {
-  if (!message?.id || !message.content) return;
-  if (isUserMessage(message)) return;
-  if (alreadyProcessed(message, message.content)) return;
+async function handleMessage(
+  chatId: string,
+  message: SimpleMessage,
+  force = false
+): Promise<boolean> {
+  if (!message?.id || !message.content) return false;
+  if (isUserMessage(message)) return false;
+  if (!force && alreadyProcessed(message, message.content)) return false;
 
-  await syncActiveLumiversePreset(chatId);
+  lastChatId = chatId;
+  if (!force) {
+    await syncActiveLumiversePreset(chatId);
+  }
 
   const activeSchema = getActiveSchema();
   const result = repairMarkup(message.content, activeSchema);
 
-  if (!result.changed) return;
+  if (!result.changed) return false;
 
   try {
     await spindle.chat.updateMessage(chatId, message.id, {
@@ -214,8 +222,74 @@ async function handleMessage(chatId: string, message: SimpleMessage): Promise<vo
     spindle.log.info(
       `[SchemaDoctor] Repaired ${result.fixes.length} issue(s) in message ${message.id} using preset "${activePreset}".`
     );
+    return true;
   } catch (err) {
     spindle.log.error(`[SchemaDoctor] Failed to update message ${message.id}:`, err);
+    return false;
+  }
+}
+
+async function resolveCurrentChatId(userId?: string): Promise<string | null> {
+  if (lastChatId) return lastChatId;
+  if (spindle.chats?.list) {
+    try {
+      const res = await spindle.chats.list({ limit: 1, userId });
+      const firstId = res?.data?.[0]?.id;
+      if (firstId) return firstId;
+    } catch (err) {
+      spindle.log.warn('[SchemaDoctor] Failed to list chats:', err);
+    }
+  }
+  return null;
+}
+
+async function fixFullChat(userId?: string): Promise<void> {
+  const chatId = await resolveCurrentChatId(userId);
+  if (!chatId) {
+    spindle.sendToFrontend?.(
+      { type: 'fix_full_chat_done', error: 'No active chat found yet.' },
+      userId
+    );
+    return;
+  }
+
+  await syncActiveLumiversePreset(chatId, userId);
+
+  try {
+    const messages = await spindle.chat.getMessages(chatId);
+    let fixedCount = 0;
+    let totalCount = 0;
+
+    for (const msg of messages) {
+      const simple: SimpleMessage = {
+        id: msg.id,
+        role: (msg as { role?: string }).role,
+        is_user: (msg as { is_user?: boolean }).is_user,
+        content: (msg as { content?: string }).content ?? '',
+        metadata: (msg as { metadata?: Record<string, unknown> }).metadata,
+      };
+      if (isUserMessage(simple) || !simple.content) continue;
+      totalCount++;
+      const didFix = await handleMessage(chatId, simple, true);
+      if (didFix) fixedCount++;
+    }
+
+    spindle.sendToFrontend?.(
+      { type: 'fix_full_chat_done', chatId, fixedCount, totalCount },
+      userId
+    );
+    spindle.log.info(
+      `[SchemaDoctor] Full chat repair on ${chatId}: fixed ${fixedCount}/${totalCount} assistant message(s).`
+    );
+  } catch (err) {
+    spindle.log.error(`[SchemaDoctor] Failed to fix full chat ${chatId}:`, err);
+    spindle.sendToFrontend?.(
+      {
+        type: 'fix_full_chat_done',
+        error: err instanceof Error ? err.message : String(err),
+      },
+      userId
+    );
   }
 }
 
@@ -251,6 +325,11 @@ if (spindle.onFrontendMessage) {
   spindle.onFrontendMessage(async (raw, userId) => {
     const msg = raw as Record<string, unknown> | null;
     if (!msg || typeof msg !== 'object') return;
+
+    if (msg.type === 'fix_full_chat') {
+      await fixFullChat(userId);
+      return;
+    }
 
     if (msg.type === 'get_state') {
       await syncActiveLumiversePreset(undefined, userId);
@@ -332,6 +411,13 @@ function resolveLinkedPreset(lumName: string | null): string {
   }
   return DEFAULT_PRESET;
 }
+
+spindle.on('CHAT_SWITCHED', (payload) => {
+  const id = (payload as { chatId?: string | null } | null)?.chatId;
+  if (typeof id === 'string' && id.trim()) {
+    lastChatId = id.trim();
+  }
+});
 
 spindle.on('GENERATION_ENDED', async (payload) => {
   if (payload.error || !payload.messageId || !payload.content) return;
