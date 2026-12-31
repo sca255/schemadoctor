@@ -170,6 +170,32 @@ describe('repairMarkup', () => {
     );
   });
 
+  test('repairs bracketed BB8 header and field values in <deep_archive> via lineRules', () => {
+    const schemas: SchemaRegistry = {
+      deep_archive: {
+        children: [],
+        seenAsLeaf: true,
+        lineRules: [
+          {
+            pattern: '^(BB8\\|)\\[(\\d{1,9})\\](\\|)',
+            replace: '$1$2$3',
+          },
+          {
+            pattern: '^(\\s*(?:state|source|via):\\s*)\\[([^\\]\\r\\n]+)\\]\\s*$',
+            replace: '$1$2',
+          },
+        ],
+      },
+    };
+    const input = `<deep_archive>\nBB8|[2]|clock|open|ok|yes\nNEXT|999\nstate: [completed]\nsource: [R002]\nvia: [seeding event]\nEND_BB8\n</deep_archive>`;
+    const result = repairMarkup(input, schemas);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toBe(
+      `<deep_archive>\nBB8|2|clock|open|ok|yes\nNEXT|999\nstate: completed\nsource: R002\nvia: seeding event\nEND_BB8\n</deep_archive>`
+    );
+    expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
+  });
+
   test('is idempotent', () => {
     const input = '<stats hp=10><buff>Haste</STATS>';
     const once = repairMarkup(input);

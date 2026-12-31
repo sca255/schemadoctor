@@ -51,7 +51,22 @@ export const BLACKBOX_EIDOS_V2_SCHEMA: SchemaRegistry = {
   parasite_feed: { children: [], seenAsLeaf: true },
   intrusion_signal: { children: [], seenAsLeaf: true },
   error_bloom: { children: [], seenAsLeaf: true },
-  deep_archive: { children: [], seenAsLeaf: true },
+  deep_archive: {
+    children: [],
+    seenAsLeaf: true,
+    lineRules: [
+      {
+        pattern: '^(BB8\\|)\\[(\\d{1,9})\\](\\|)',
+        replace: '$1$2$3',
+        description: 'Removed brackets around BB8 sequence number in <deep_archive>',
+      },
+      {
+        pattern: '^(\\s*(?:state|source|via|owner|subject|status|notice|reading|due):\\s*)\\[([^\\]\\r\\n]+)\\]\\s*$',
+        replace: '$1$2',
+        description: 'Removed brackets around field value in <deep_archive>',
+      },
+    ],
+  },
 
   cognition_trace: { children: [], seenAsLeaf: true },
   narrative_draft: { children: [], seenAsLeaf: true },

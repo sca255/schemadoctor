@@ -13,6 +13,15 @@ export interface BareTextRule {
   wrapIn: string;
 }
 
+export interface LineRule {
+  /** Regex pattern applied to each line directly inside this container tag. */
+  pattern: string;
+  /** Replacement string for matches. */
+  replace: string;
+  /** Optional human-readable description shown in repair logs. */
+  description?: string;
+}
+
 export interface TagSchema {
   /** Direct child tag names observed inside this tag (lowercased). */
   children: string[];
@@ -25,6 +34,8 @@ export interface TagSchema {
    * Typo'd labels are fuzzy-corrected only inside this tag; normal prose is never touched.
    */
   allowedLabels?: string[];
+  /** Optional regex replacement rules applied per line directly inside this tag. */
+  lineRules?: LineRule[];
 }
 
 export type SchemaRegistry = Record<string, TagSchema>;

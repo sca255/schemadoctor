@@ -251,6 +251,33 @@ export function repairMarkup(input: string, schemas?: SchemaRegistry): RepairRes
         if (allowedLabels && allowedLabels.length > 0) {
           segment = fixLabelTyposInText(segment, allowedLabels, containerName, fixes);
         }
+        const lineRules = containerSchema?.lineRules;
+        if (lineRules && lineRules.length > 0) {
+          segment = segment
+            .split('\n')
+            .map((line) => {
+              let updated = line;
+              for (const rule of lineRules) {
+                try {
+                  const re = new RegExp(rule.pattern);
+                  if (re.test(updated)) {
+                    const next = updated.replace(re, rule.replace);
+                    if (next !== updated) {
+                      updated = next;
+                      fixes.push(
+                        rule.description ??
+                          `Applied lineRule in <${containerName}>: /${rule.pattern}/`
+                      );
+                    }
+                  }
+                } catch {
+                  // Ignore invalid user regex patterns
+                }
+              }
+              return updated;
+            })
+            .join('\n');
+        }
       }
       out.push(segment);
     }

@@ -253,6 +253,27 @@ function repairMarkup(input, schemas) {
         if (allowedLabels && allowedLabels.length > 0) {
           segment = fixLabelTyposInText(segment, allowedLabels, containerName, fixes);
         }
+        const lineRules = containerSchema?.lineRules;
+        if (lineRules && lineRules.length > 0) {
+          segment = segment.split(`
+`).map((line) => {
+            let updated = line;
+            for (const rule of lineRules) {
+              try {
+                const re = new RegExp(rule.pattern);
+                if (re.test(updated)) {
+                  const next = updated.replace(re, rule.replace);
+                  if (next !== updated) {
+                    updated = next;
+                    fixes.push(rule.description ?? `Applied lineRule in <${containerName}>: /${rule.pattern}/`);
+                  }
+                }
+              } catch {}
+            }
+            return updated;
+          }).join(`
+`);
+        }
       }
       out.push(segment);
     }
@@ -412,7 +433,22 @@ var BLACKBOX_EIDOS_V2_SCHEMA = {
   parasite_feed: { children: [], seenAsLeaf: true },
   intrusion_signal: { children: [], seenAsLeaf: true },
   error_bloom: { children: [], seenAsLeaf: true },
-  deep_archive: { children: [], seenAsLeaf: true },
+  deep_archive: {
+    children: [],
+    seenAsLeaf: true,
+    lineRules: [
+      {
+        pattern: "^(BB8\\|)\\[(\\d{1,9})\\](\\|)",
+        replace: "$1$2$3",
+        description: "Removed brackets around BB8 sequence number in <deep_archive>"
+      },
+      {
+        pattern: "^(\\s*(?:state|source|via|owner|subject|status|notice|reading|due):\\s*)\\[([^\\]\\r\\n]+)\\]\\s*$",
+        replace: "$1$2",
+        description: "Removed brackets around field value in <deep_archive>"
+      }
+    ]
+  },
   cognition_trace: { children: [], seenAsLeaf: true },
   narrative_draft: { children: [], seenAsLeaf: true },
   eidos_thought: { children: [], seenAsLeaf: true },

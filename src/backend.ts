@@ -43,6 +43,9 @@ function mergeBuiltInRules(target: SchemaRegistry, source: SchemaRegistry): void
     if (srcEntry.bareTextRules && (!target[tag].bareTextRules || target[tag].bareTextRules.length === 0)) {
       target[tag].bareTextRules = structuredClone(srcEntry.bareTextRules);
     }
+    if (srcEntry.lineRules && (!target[tag].lineRules || target[tag].lineRules.length === 0)) {
+      target[tag].lineRules = structuredClone(srcEntry.lineRules);
+    }
   }
 }
 
