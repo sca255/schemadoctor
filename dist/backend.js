@@ -450,19 +450,19 @@ var OBSIDIAN_GEMMA4_SCHEMA = {
   thought: { children: [], seenAsLeaf: true },
   prop: { children: [], seenAsLeaf: true },
   hud: {
-    children: ["carry", "scene", "user", "cast", "threads", "clocks", "canon"],
+    children: ["carry", "scene", "you", "cast", "threads", "clocks", "canon"],
     seenAsLeaf: false,
     wrapRules: [
       {
-        pattern: "(<\\/scene>\\s*)(?!<user\\b)(?:[^\\r\\n<]{1,60})?(<attire>[\\s\\S]*?<\\/inv>)(?!\\s*<\\/user>)",
-        replace: "$1<user>$2</user>",
-        description: "Wrapped missing <user>...</user> inside <hud>"
+        pattern: "(<\\/scene>\\s*)(?!<you\\b)(?:<user>)?(?:[^\\r\\n<]{1,60})?(<attire>[\\s\\S]*?<\\/inv>)(?:<\\/user>)?(?!\\s*<\\/you>)",
+        replace: "$1<you>$2</you>",
+        description: "Wrapped/renamed <user> -> <you>...</you> inside <hud>"
       }
     ]
   },
   carry: { children: [], seenAsLeaf: true },
   scene: { children: ["time", "loc", "mood", "phase"], seenAsLeaf: false },
-  user: { children: ["attire", "pos", "state", "inv"], seenAsLeaf: false },
+  you: { children: ["attire", "pos", "state", "inv"], seenAsLeaf: false },
   cast: { children: ["npc"], seenAsLeaf: false },
   npc: {
     children: ["name", "color", "mood", "voice", "attire", "pos", "want", "knows", "bond"],
