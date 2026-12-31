@@ -1,6 +1,7 @@
 import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
 import { repairMarkup } from './fixer';
 import { BLACKBOX_EIDOS_V2_SCHEMA } from './blackbox-eidos-preset';
+import { OBSIDIAN_GEMMA4_SCHEMA } from './obsidian-gemma4-preset';
 import { learnSchemas, type SchemaRegistry } from './schema-store';
 import { THREADBARE_SCHEMA } from './threadbare-preset';
 
@@ -334,6 +335,7 @@ export function setup(ctx: SpindleFrontendContext) {
     [DEFAULT_PRESET]: {},
     threadbare: structuredClone(THREADBARE_SCHEMA),
     'blackbox-eidos-v2': structuredClone(BLACKBOX_EIDOS_V2_SCHEMA),
+    'obsidian-gemma4': structuredClone(OBSIDIAN_GEMMA4_SCHEMA),
   };
   let activePreset = DEFAULT_PRESET;
   let currentLumiversePreset: string | null = null;
@@ -341,6 +343,8 @@ export function setup(ctx: SpindleFrontendContext) {
     threadbare: 'threadbare',
     'blackbox // eidos · v2': 'blackbox-eidos-v2',
     'blackbox-eidos-v2': 'blackbox-eidos-v2',
+    obsidian: 'obsidian-gemma4',
+    'obsidian-gemma4': 'obsidian-gemma4',
   };
 
   function loadLocalPresets() {

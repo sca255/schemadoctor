@@ -1,6 +1,7 @@
 import type { SpindleAPI } from 'lumiverse-spindle-types';
 import { repairMarkup } from './fixer';
 import { BLACKBOX_EIDOS_V2_SCHEMA } from './blackbox-eidos-preset';
+import { OBSIDIAN_GEMMA4_SCHEMA } from './obsidian-gemma4-preset';
 import type { SchemaRegistry } from './schema-store';
 import { THREADBARE_SCHEMA } from './threadbare-preset';
 
@@ -22,6 +23,7 @@ let presets: Record<string, SchemaRegistry> = {
   [DEFAULT_PRESET]: {},
   threadbare: structuredClone(THREADBARE_SCHEMA),
   'blackbox-eidos-v2': structuredClone(BLACKBOX_EIDOS_V2_SCHEMA),
+  'obsidian-gemma4': structuredClone(OBSIDIAN_GEMMA4_SCHEMA),
 };
 let activePreset = DEFAULT_PRESET;
 let currentLumiversePreset: string | null = null;
@@ -30,6 +32,8 @@ let presetLinks: Record<string, string> = {
   threadbare: 'threadbare',
   'blackbox // eidos · v2': 'blackbox-eidos-v2',
   'blackbox-eidos-v2': 'blackbox-eidos-v2',
+  obsidian: 'obsidian-gemma4',
+  'obsidian-gemma4': 'obsidian-gemma4',
 };
 
 function mergeBuiltInRules(target: SchemaRegistry, source: SchemaRegistry): void {
@@ -64,6 +68,11 @@ function ensureDefaultPreset(): void {
   } else {
     mergeBuiltInRules(presets['blackbox-eidos-v2'], BLACKBOX_EIDOS_V2_SCHEMA);
   }
+  if (!presets['obsidian-gemma4']) {
+    presets['obsidian-gemma4'] = structuredClone(OBSIDIAN_GEMMA4_SCHEMA);
+  } else {
+    mergeBuiltInRules(presets['obsidian-gemma4'], OBSIDIAN_GEMMA4_SCHEMA);
+  }
   if (!presetLinks.threadbare) {
     presetLinks.threadbare = 'threadbare';
   }
@@ -72,6 +81,12 @@ function ensureDefaultPreset(): void {
   }
   if (!presetLinks['blackbox-eidos-v2']) {
     presetLinks['blackbox-eidos-v2'] = 'blackbox-eidos-v2';
+  }
+  if (!presetLinks.obsidian) {
+    presetLinks.obsidian = 'obsidian-gemma4';
+  }
+  if (!presetLinks['obsidian-gemma4']) {
+    presetLinks['obsidian-gemma4'] = 'obsidian-gemma4';
   }
   if (!presets[activePreset]) {
     activePreset = DEFAULT_PRESET;

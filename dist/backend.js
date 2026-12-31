@@ -425,6 +425,50 @@ var BLACKBOX_EIDOS_V2_SCHEMA = {
   bb_milestone: { children: [], seenAsLeaf: true }
 };
 
+// src/obsidian-gemma4-preset.ts
+var OBSIDIAN_GEMMA4_SCHEMA = {
+  plan: { children: [], seenAsLeaf: true },
+  tracker: { children: [], seenAsLeaf: true },
+  thought: { children: [], seenAsLeaf: true },
+  subtext: { children: [], seenAsLeaf: true },
+  codex: { children: [], seenAsLeaf: true },
+  shout: { children: [], seenAsLeaf: true },
+  whisper: { children: [], seenAsLeaf: true },
+  tremble: { children: [], seenAsLeaf: true },
+  bite: { children: [], seenAsLeaf: true },
+  hud: {
+    children: ["carry", "scene", "user", "cast", "threads", "director"],
+    seenAsLeaf: false
+  },
+  carry: { children: [], seenAsLeaf: true },
+  scene: { children: ["time", "loc", "mood"], seenAsLeaf: false },
+  time: { children: [], seenAsLeaf: true },
+  loc: { children: [], seenAsLeaf: true },
+  mood: { children: [], seenAsLeaf: true },
+  user: { children: ["attire", "pos", "state", "inv"], seenAsLeaf: false },
+  attire: { children: [], seenAsLeaf: true },
+  pos: { children: [], seenAsLeaf: true },
+  state: { children: [], seenAsLeaf: true },
+  inv: { children: [], seenAsLeaf: true },
+  cast: { children: ["npc"], seenAsLeaf: false },
+  npc: {
+    children: ["name", "mood", "attire", "pos", "want", "knows", "bond"],
+    seenAsLeaf: false
+  },
+  name: { children: [], seenAsLeaf: true },
+  want: { children: [], seenAsLeaf: true },
+  knows: { children: [], seenAsLeaf: true },
+  bond: { children: [], seenAsLeaf: true },
+  threads: { children: ["item"], seenAsLeaf: false },
+  item: { children: [], seenAsLeaf: true },
+  director: { children: [], seenAsLeaf: true },
+  choices: { children: ["opt"], seenAsLeaf: false },
+  opt: { children: ["title", "act", "cost"], seenAsLeaf: false },
+  title: { children: [], seenAsLeaf: true },
+  act: { children: [], seenAsLeaf: true },
+  cost: { children: [], seenAsLeaf: true }
+};
+
 // src/threadbare-preset.ts
 var THREADBARE_SCHEMA = {
   scenecard: { children: ["sc-scene", "sc-user", "sc-cast", "sc-stella"], seenAsLeaf: false },
@@ -469,7 +513,8 @@ var DEFAULT_PRESET = "default";
 var presets = {
   [DEFAULT_PRESET]: {},
   threadbare: structuredClone(THREADBARE_SCHEMA),
-  "blackbox-eidos-v2": structuredClone(BLACKBOX_EIDOS_V2_SCHEMA)
+  "blackbox-eidos-v2": structuredClone(BLACKBOX_EIDOS_V2_SCHEMA),
+  "obsidian-gemma4": structuredClone(OBSIDIAN_GEMMA4_SCHEMA)
 };
 var activePreset = DEFAULT_PRESET;
 var currentLumiversePreset = null;
@@ -477,7 +522,9 @@ var lastChatId = null;
 var presetLinks = {
   threadbare: "threadbare",
   "blackbox // eidos \xB7 v2": "blackbox-eidos-v2",
-  "blackbox-eidos-v2": "blackbox-eidos-v2"
+  "blackbox-eidos-v2": "blackbox-eidos-v2",
+  obsidian: "obsidian-gemma4",
+  "obsidian-gemma4": "obsidian-gemma4"
 };
 function mergeBuiltInRules(target, source) {
   for (const [tag, srcEntry] of Object.entries(source)) {
@@ -510,6 +557,11 @@ function ensureDefaultPreset() {
   } else {
     mergeBuiltInRules(presets["blackbox-eidos-v2"], BLACKBOX_EIDOS_V2_SCHEMA);
   }
+  if (!presets["obsidian-gemma4"]) {
+    presets["obsidian-gemma4"] = structuredClone(OBSIDIAN_GEMMA4_SCHEMA);
+  } else {
+    mergeBuiltInRules(presets["obsidian-gemma4"], OBSIDIAN_GEMMA4_SCHEMA);
+  }
   if (!presetLinks.threadbare) {
     presetLinks.threadbare = "threadbare";
   }
@@ -518,6 +570,12 @@ function ensureDefaultPreset() {
   }
   if (!presetLinks["blackbox-eidos-v2"]) {
     presetLinks["blackbox-eidos-v2"] = "blackbox-eidos-v2";
+  }
+  if (!presetLinks.obsidian) {
+    presetLinks.obsidian = "obsidian-gemma4";
+  }
+  if (!presetLinks["obsidian-gemma4"]) {
+    presetLinks["obsidian-gemma4"] = "obsidian-gemma4";
   }
   if (!presets[activePreset]) {
     activePreset = DEFAULT_PRESET;
