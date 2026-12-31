@@ -200,6 +200,21 @@ describe('repairMarkup', () => {
     expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
   });
 
+  test('wraps missing <user>...</user> when LLM emits player name inside <hud>', () => {
+    const schemas: SchemaRegistry = {
+      hud: { children: ['scene', 'user', 'cast'], seenAsLeaf: false },
+      scene: { children: ['time', 'loc', 'mood'], seenAsLeaf: false },
+      user: { children: ['attire', 'pos', 'state', 'inv'], seenAsLeaf: false },
+    };
+    const broken = `<hud><scene><time>8 PM</time></scene>\nsca255<attire>Casual</attire><pos>Table</pos><state>Restless</state><inv>None</inv>\n<cast></cast></hud>`;
+    const result = repairMarkup(broken, schemas);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toBe(
+      `<hud><scene><time>8 PM</time></scene>\n<user><attire>Casual</attire><pos>Table</pos><state>Restless</state><inv>None</inv></user>\n<cast></cast></hud>`
+    );
+    expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
+  });
+
   test('is idempotent', () => {
     const input = '<stats hp=10><buff>Haste</STATS>';
     const once = repairMarkup(input);

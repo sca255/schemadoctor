@@ -170,7 +170,14 @@ function repairMarkup(input, schemas) {
     return { fixed: input, changed: false, fixes: [] };
   }
   const fixes = [];
-  const { text, spans } = protectCodeSpans(input);
+  let { text, spans } = protectCodeSpans(input);
+  if (schemas?.hud?.children.includes("user")) {
+    const wrapped = text.replace(/(<\/scene>\s*)(?!<user\b)([^\r\n<]{1,60})?(<attire>[\s\S]*?<\/inv>)(?!\s*<\/user>)/i, (_m, sceneClose, namePrefix, body) => {
+      fixes.push(namePrefix?.trim() ? `Wrapped "${namePrefix.trim()}" <attire>...</inv> inside <hud> with <user>...</user>` : "Wrapped bare <attire>...</inv> inside <hud> with <user>...</user>");
+      return `${sceneClose}<user>${body}</user>`;
+    });
+    text = wrapped;
+  }
   const tagRegex = /(<!--[\s\S]*?-->)|(<\/\s*([a-zA-Z][a-zA-Z0-9_.:-]*)\s*>)|(<([a-zA-Z][a-zA-Z0-9_.:-]*)((?:\s+[^<>]*)?)(\/?)\s*>)/g;
   const stack = [];
   const out = [];
