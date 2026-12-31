@@ -437,15 +437,33 @@ var presetLinks = {
   "blackbox // eidos \xB7 v2": "blackbox-eidos-v2",
   "blackbox-eidos-v2": "blackbox-eidos-v2"
 };
+function mergeBuiltInRules(target, source) {
+  for (const [tag, srcEntry] of Object.entries(source)) {
+    if (!target[tag]) {
+      target[tag] = structuredClone(srcEntry);
+      continue;
+    }
+    if (srcEntry.allowedLabels && (!target[tag].allowedLabels || target[tag].allowedLabels.length === 0)) {
+      target[tag].allowedLabels = [...srcEntry.allowedLabels];
+    }
+    if (srcEntry.bareTextRules && (!target[tag].bareTextRules || target[tag].bareTextRules.length === 0)) {
+      target[tag].bareTextRules = structuredClone(srcEntry.bareTextRules);
+    }
+  }
+}
 function ensureDefaultPreset() {
   if (!presets[DEFAULT_PRESET]) {
     presets[DEFAULT_PRESET] = {};
   }
   if (!presets.threadbare) {
     presets.threadbare = structuredClone(THREADBARE_SCHEMA);
+  } else {
+    mergeBuiltInRules(presets.threadbare, THREADBARE_SCHEMA);
   }
   if (!presets["blackbox-eidos-v2"]) {
     presets["blackbox-eidos-v2"] = structuredClone(BLACKBOX_EIDOS_V2_SCHEMA);
+  } else {
+    mergeBuiltInRules(presets["blackbox-eidos-v2"], BLACKBOX_EIDOS_V2_SCHEMA);
   }
   if (!presetLinks.threadbare) {
     presetLinks.threadbare = "threadbare";
