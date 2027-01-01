@@ -454,6 +454,11 @@ var OBSIDIAN_GEMMA4_SCHEMA = {
         pattern: "^(\\s*\\d{1,2}:\\d{2}(?:\\s*[APap][Mm])?)\\s*,\\s*([^|\\r\\n]+\\|[^|\\r\\n]+\\|[^|\\r\\n]+)\\s*$",
         replace: "$1 | $2",
         description: "Fixed missing pipe separator in <tracker>"
+      },
+      {
+        pattern: "^\\s*([^|\\r\\n]+\\|[^|\\r\\n]+\\|[^|\\r\\n]+?)\\s*$",
+        replace: "$1 | \u2014",
+        description: "Added missing 4th field placeholder in <tracker>"
       }
     ]
   },
@@ -599,8 +604,11 @@ function mergeBuiltInRules(target, source) {
     if (srcEntry.bareTextRules && (!target[tag].bareTextRules || target[tag].bareTextRules.length === 0)) {
       target[tag].bareTextRules = structuredClone(srcEntry.bareTextRules);
     }
-    if (srcEntry.lineRules && (!target[tag].lineRules || target[tag].lineRules.length === 0)) {
-      target[tag].lineRules = structuredClone(srcEntry.lineRules);
+    if (srcEntry.lineRules) {
+      const existing = target[tag].lineRules;
+      if (!existing || existing.length < srcEntry.lineRules.length) {
+        target[tag].lineRules = structuredClone(srcEntry.lineRules);
+      }
     }
     if (srcEntry.wrapRules) {
       const existing = target[tag].wrapRules;

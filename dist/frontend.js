@@ -504,6 +504,11 @@ var OBSIDIAN_GEMMA4_SCHEMA = {
         pattern: "^(\\s*\\d{1,2}:\\d{2}(?:\\s*[APap][Mm])?)\\s*,\\s*([^|\\r\\n]+\\|[^|\\r\\n]+\\|[^|\\r\\n]+)\\s*$",
         replace: "$1 | $2",
         description: "Fixed missing pipe separator in <tracker>"
+      },
+      {
+        pattern: "^\\s*([^|\\r\\n]+\\|[^|\\r\\n]+\\|[^|\\r\\n]+?)\\s*$",
+        replace: "$1 | —",
+        description: "Added missing 4th field placeholder in <tracker>"
       }
     ]
   },

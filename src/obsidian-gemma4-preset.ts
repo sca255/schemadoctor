@@ -14,6 +14,11 @@ export const OBSIDIAN_GEMMA4_SCHEMA: SchemaRegistry = {
         replace: '$1 | $2',
         description: 'Fixed missing pipe separator in <tracker>',
       },
+      {
+        pattern: '^\\s*([^|\\r\\n]+\\|[^|\\r\\n]+\\|[^|\\r\\n]+?)\\s*$',
+        replace: '$1 | —',
+        description: 'Added missing 4th field placeholder in <tracker>',
+      },
     ],
   },
   thought: { children: [], seenAsLeaf: true },
