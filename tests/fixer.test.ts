@@ -237,6 +237,21 @@ describe('repairMarkup', () => {
     expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
   });
 
+  test('closes missing ">\" on opening tag colliding with quoted text (<title"Stay Put"<act>)', () => {
+    const schemas: SchemaRegistry = {
+      choices: { children: ['opt'], seenAsLeaf: false },
+      opt: { children: ['title', 'act', 'cost'], seenAsLeaf: false },
+      title: { children: [], seenAsLeaf: true },
+      act: { children: [], seenAsLeaf: true },
+      cost: { children: [], seenAsLeaf: true },
+    };
+    const broken = `<choices>\n<opt tag="direct" heat="2" focus="NPC: Laura"><title"Stay Put"<act>Press down.</act><cost>Shallow breath.</cost></opt>\n</choices>`;
+    const result = repairMarkup(broken, schemas);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toContain('<title>"Stay Put"</title><act>Press down.</act>');
+    expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
+  });
+
   test('is idempotent', () => {
     const input = '<stats hp=10><buff>Haste</STATS>';
     const once = repairMarkup(input);

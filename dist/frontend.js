@@ -225,6 +225,10 @@ function repairMarkup(input, schemas) {
     fixes.push('Closed unclosed attribute/tag bracket (missing ">") before next tag');
     return `${m}">`;
   });
+  text = text.replace(/(<[a-zA-Z][a-zA-Z0-9_.:-]*)(?=(?:"[^"<>\r\n]*"|'[^'<>\r\n]*')\s*<[a-zA-Z/])/g, (m) => {
+    fixes.push(`Closed opening tag missing ">" in ${m}`);
+    return `${m}>`;
+  });
   if (schemas) {
     for (const [tag, entry] of Object.entries(schemas)) {
       if (!entry.wrapRules || entry.wrapRules.length === 0)
