@@ -237,13 +237,11 @@ export function repairMarkup(input: string, schemas?: SchemaRegistry): RepairRes
       if (!entry.wrapRules || entry.wrapRules.length === 0) continue;
       for (const rule of entry.wrapRules) {
         try {
-          const re = new RegExp(rule.pattern, 'i');
-          if (re.test(text)) {
-            const next = text.replace(re, rule.replace);
-            if (next !== text) {
-              text = next;
-              fixes.push(rule.description ?? `Applied wrapRule for <${tag}>`);
-            }
+          const re = new RegExp(rule.pattern, 'gi');
+          const next = text.replace(re, rule.replace);
+          if (next !== text) {
+            text = next;
+            fixes.push(rule.description ?? `Applied wrapRule for <${tag}>`);
           }
         } catch {
           // Ignore invalid user regex patterns

@@ -53,7 +53,22 @@ export const OBSIDIAN_GEMMA4_SCHEMA: SchemaRegistry = {
   bet: { children: [], seenAsLeaf: true },
 
   choices: { children: ['opt'], seenAsLeaf: false },
-  opt: { children: ['title', 'act', 'cost'], seenAsLeaf: false },
+  opt: {
+    children: ['title', 'act', 'cost'],
+    seenAsLeaf: false,
+    wrapRules: [
+      {
+        pattern: '(<title>)("[^"<>]+")\\s*,\\s*([^<>]+?)(?:</title>)?(?!\\s*<act\\b)(?=\\s*(?:<cost\\b|</opt>))',
+        replace: '$1$2</title><act>$3</act>',
+        description: 'Split trailing action text out of <title> into missing <act> in <opt>',
+      },
+      {
+        pattern: '(<title>[^<>]*?</title>)(?!\\s*<act\\b)(?=\\s*(?:<cost\\b|</opt>))',
+        replace: '$1<act></act>',
+        description: 'Inserted empty <act></act> for <opt> missing <act>',
+      },
+    ],
+  },
 
   // Diegetic UI widgets
   ui_window: { children: ['row', 'bar', 'fold', 'msg', 'me', 'reply'], seenAsLeaf: false },

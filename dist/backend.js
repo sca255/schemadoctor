@@ -185,13 +185,11 @@ function repairMarkup(input, schemas) {
         continue;
       for (const rule of entry.wrapRules) {
         try {
-          const re = new RegExp(rule.pattern, "i");
-          if (re.test(text)) {
-            const next = text.replace(re, rule.replace);
-            if (next !== text) {
-              text = next;
-              fixes.push(rule.description ?? `Applied wrapRule for <${tag}>`);
-            }
+          const re = new RegExp(rule.pattern, "gi");
+          const next = text.replace(re, rule.replace);
+          if (next !== text) {
+            text = next;
+            fixes.push(rule.description ?? `Applied wrapRule for <${tag}>`);
           }
         } catch {}
       }
@@ -499,7 +497,22 @@ var OBSIDIAN_GEMMA4_SCHEMA = {
   shiny: { children: [], seenAsLeaf: true },
   bet: { children: [], seenAsLeaf: true },
   choices: { children: ["opt"], seenAsLeaf: false },
-  opt: { children: ["title", "act", "cost"], seenAsLeaf: false },
+  opt: {
+    children: ["title", "act", "cost"],
+    seenAsLeaf: false,
+    wrapRules: [
+      {
+        pattern: '(<title>)("[^"<>]+")\\s*,\\s*([^<>]+?)(?:</title>)?(?!\\s*<act\\b)(?=\\s*(?:<cost\\b|</opt>))',
+        replace: "$1$2</title><act>$3</act>",
+        description: "Split trailing action text out of <title> into missing <act> in <opt>"
+      },
+      {
+        pattern: "(<title>[^<>]*?</title>)(?!\\s*<act\\b)(?=\\s*(?:<cost\\b|</opt>))",
+        replace: "$1<act></act>",
+        description: "Inserted empty <act></act> for <opt> missing <act>"
+      }
+    ]
+  },
   ui_window: { children: ["row", "bar", "fold", "msg", "me", "reply"], seenAsLeaf: false },
   ui_phone: { children: ["msg", "me", "fold", "bar"], seenAsLeaf: false },
   ui_term: { children: ["row", "bar", "fold"], seenAsLeaf: true },

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { repairMarkup } from '../src/fixer';
+import { OBSIDIAN_GEMMA4_SCHEMA } from '../src/obsidian-gemma4-preset';
 import { learnSchemas, type SchemaRegistry } from '../src/schema-store';
 
 describe('repairMarkup', () => {
@@ -267,6 +268,25 @@ describe('repairMarkup', () => {
       '<title>"Tell Her You Love Her", you whisper, just to see her freeze.</title><cost>Could break the mood.</cost>'
     );
     expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
+  });
+
+  test('splits trailing action into <act> inside <opt> using OBSIDIAN_GEMMA4_SCHEMA wrapRules', () => {
+    const raw = `<choices>\n<opt tag="personal" heat="2" focus="NPC: Laura's Heart"><title"Tell Her You Love Her", you whisper, just to see her freeze.<cost>Could break the mood.</cost></opt>\n<opt tag="direct" heat="1"><title>Wait</title><cost>Time passes.</cost></opt>\n</choices>`;
+    const once = repairMarkup(raw, OBSIDIAN_GEMMA4_SCHEMA);
+    expect(once.changed).toBe(true);
+    expect(once.fixed).toContain(
+      '<title>"Tell Her You Love Her"</title><act>you whisper, just to see her freeze.</act><cost>Could break the mood.</cost>'
+    );
+    expect(once.fixed).toContain('<title>Wait</title><act></act><cost>Time passes.</cost>');
+    expect(repairMarkup(once.fixed, OBSIDIAN_GEMMA4_SCHEMA).changed).toBe(false);
+
+    const alreadyClosed = `<choices>\n<opt tag="personal" heat="2" focus="NPC: Laura's Heart"><title>"Tell Her You Love Her", you whisper, just to see her freeze.</title><cost>Could break the mood.</cost></opt>\n</choices>`;
+    const twice = repairMarkup(alreadyClosed, OBSIDIAN_GEMMA4_SCHEMA);
+    expect(twice.changed).toBe(true);
+    expect(twice.fixed).toContain(
+      '<title>"Tell Her You Love Her"</title><act>you whisper, just to see her freeze.</act><cost>Could break the mood.</cost>'
+    );
+    expect(repairMarkup(twice.fixed, OBSIDIAN_GEMMA4_SCHEMA).changed).toBe(false);
   });
 
   test('is idempotent', () => {
