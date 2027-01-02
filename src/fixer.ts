@@ -222,8 +222,9 @@ export function repairMarkup(input: string, schemas?: SchemaRegistry): RepairRes
 
   // Repair opening tags missing closing `>` right before quoted body text:
   // e.g. <title"Stay Put"<act> -> <title>"Stay Put"<act> (sibling auto-close adds </title>)
+  // e.g. <title"Tell Her", you whisper.<cost> -> <title>"Tell Her", you whisper.<cost>
   text = text.replace(
-    /(<[a-zA-Z][a-zA-Z0-9_.:-]*)(?=(?:"[^"<>\r\n]*"|'[^'<>\r\n]*')\s*<[a-zA-Z/])/g,
+    /(<[a-zA-Z][a-zA-Z0-9_.:-]*)(?=(?:"[^"<>\r\n]*"|'[^'<>\r\n]*')[^<>\r\n]*<[a-zA-Z/])/g,
     (m) => {
       fixes.push(`Closed opening tag missing ">" in ${m}`);
       return `${m}>`;

@@ -252,6 +252,23 @@ describe('repairMarkup', () => {
     expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
   });
 
+  test('closes missing ">\" when text follows quoted title before next tag (<title"..." , text.<cost>)', () => {
+    const schemas: SchemaRegistry = {
+      choices: { children: ['opt'], seenAsLeaf: false },
+      opt: { children: ['title', 'act', 'cost'], seenAsLeaf: false },
+      title: { children: [], seenAsLeaf: true },
+      act: { children: [], seenAsLeaf: true },
+      cost: { children: [], seenAsLeaf: true },
+    };
+    const broken = `<choices>\n<opt tag="personal" heat="2" focus="NPC: Laura's Heart"><title"Tell Her You Love Her", you whisper, just to see her freeze.<cost>Could break the mood.</cost></opt>\n</choices>`;
+    const result = repairMarkup(broken, schemas);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toContain(
+      '<title>"Tell Her You Love Her", you whisper, just to see her freeze.</title><cost>Could break the mood.</cost>'
+    );
+    expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
+  });
+
   test('is idempotent', () => {
     const input = '<stats hp=10><buff>Haste</STATS>';
     const once = repairMarkup(input);
