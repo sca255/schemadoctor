@@ -171,6 +171,10 @@ function repairMarkup(input, schemas) {
   }
   const fixes = [];
   let { text, spans } = protectCodeSpans(input);
+  text = text.replace(/(<[a-zA-Z][a-zA-Z0-9_.:-]*\s+(?:[a-zA-Z_:][a-zA-Z0-9_.:-]*="[^"<>]*"\s+)*[a-zA-Z_:][a-zA-Z0-9_.:-]*="[^"<>]*)(?=<[a-zA-Z/])/g, (m) => {
+    fixes.push('Closed unclosed attribute/tag bracket (missing ">") before next tag');
+    return `${m}">`;
+  });
   if (schemas) {
     for (const [tag, entry] of Object.entries(schemas)) {
       if (!entry.wrapRules || entry.wrapRules.length === 0)

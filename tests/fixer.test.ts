@@ -224,6 +224,19 @@ describe('repairMarkup', () => {
     expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
   });
 
+  test('closes missing ">\" in unclosed attribute before next tag (<opt ... focus="...<title>)', () => {
+    const schemas: SchemaRegistry = {
+      choices: { children: ['opt'], seenAsLeaf: false },
+      opt: { children: ['title', 'act', 'cost'], seenAsLeaf: false },
+    };
+    const broken = `<choices>\n<opt tag="lateral" heat="2" focus="Prop: The Bed Sheets<title>Tear the Silk</title><act>Pull it away.</act><cost>Modesty gone.</cost>\n<opt tag="direct" heat="1"><title>Next</title><act>Go.</act><cost>Risk.</cost></opt>\n</choices>`;
+    const result = repairMarkup(broken, schemas);
+    expect(result.changed).toBe(true);
+    expect(result.fixed).toContain('focus="Prop: The Bed Sheets"><title>');
+    expect(result.fixed).toContain('</cost></opt>');
+    expect(repairMarkup(result.fixed, schemas).changed).toBe(false);
+  });
+
   test('is idempotent', () => {
     const input = '<stats hp=10><buff>Haste</STATS>';
     const once = repairMarkup(input);

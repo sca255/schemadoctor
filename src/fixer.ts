@@ -210,6 +210,16 @@ export function repairMarkup(input: string, schemas?: SchemaRegistry): RepairRes
   const fixes: string[] = [];
   let { text, spans } = protectCodeSpans(input);
 
+  // Repair opening tags missing closing `">` right before another tag:
+  // e.g. <opt tag="lateral" focus="Prop: Bed Sheets<title> -> <opt tag="lateral" focus="Prop: Bed Sheets"><title>
+  text = text.replace(
+    /(<[a-zA-Z][a-zA-Z0-9_.:-]*\s+(?:[a-zA-Z_:][a-zA-Z0-9_.:-]*="[^"<>]*"\s+)*[a-zA-Z_:][a-zA-Z0-9_.:-]*="[^"<>]*)(?=<[a-zA-Z/])/g,
+    (m) => {
+      fixes.push('Closed unclosed attribute/tag bracket (missing ">") before next tag');
+      return `${m}">`;
+    }
+  );
+
   // Apply generic schema-configured wrapRules (preset-agnostic)
   if (schemas) {
     for (const [tag, entry] of Object.entries(schemas)) {
