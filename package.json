@@ -1,6 +1,6 @@
 {
   "name": "lumiverse-schema-doctor",
-  "version": "1.2.8",
+  "version": "1.2.9",
   "description": "Lumiverse (Spindle) extension that repairs broken inline XML and HTML schemas in responses.",
   "type": "module",
   "scripts": {

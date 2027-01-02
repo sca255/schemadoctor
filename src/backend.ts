@@ -288,6 +288,11 @@ async function fixFullChat(userId?: string): Promise<void> {
     let totalCount = 0;
 
     for (const msg of messages) {
+      const rawSwipes = (msg as { swipes?: unknown }).swipes;
+      const swipes =
+        Array.isArray(rawSwipes) && rawSwipes.every((s) => typeof s === 'string')
+          ? (rawSwipes as string[])
+          : [];
       const simple: SimpleMessage = {
         id: msg.id,
         role: (msg as { role?: string }).role,
@@ -295,8 +300,49 @@ async function fixFullChat(userId?: string): Promise<void> {
         content: (msg as { content?: string }).content ?? '',
         metadata: (msg as { metadata?: Record<string, unknown> }).metadata,
       };
-      if (isUserMessage(simple) || !simple.content) continue;
+      if (isUserMessage(simple) || (!simple.content && swipes.every((s) => !s))) continue;
       totalCount++;
+
+      if (swipes.length > 0) {
+        const activeSchema = getActiveSchema();
+        const updatedSwipes: string[] = [];
+        const allFixes: string[] = [];
+        let fixedSwipes = 0;
+
+        for (const swipeText of swipes) {
+          if (!swipeText) {
+            updatedSwipes.push(swipeText);
+            continue;
+          }
+          const result = repairMarkup(swipeText, activeSchema);
+          updatedSwipes.push(result.fixed);
+          if (result.changed) {
+            fixedSwipes++;
+            allFixes.push(...result.fixes);
+          }
+        }
+
+        if (fixedSwipes > 0) {
+          const activeSwipeId = (msg as { swipe_id?: number }).swipe_id ?? 0;
+          const activeContent = updatedSwipes[activeSwipeId] ?? simple.content;
+          await spindle.chat.updateMessage(chatId, msg.id, {
+            swipes: updatedSwipes,
+            ownMetadata: {
+              fixed: true,
+              preset: activePreset,
+              fixCount: allFixes.length,
+              fixes: allFixes,
+              contentHash: activeContent,
+            },
+          });
+          fixedCount++;
+          spindle.log.info(
+            `[SchemaDoctor] Repaired ${allFixes.length} issue(s) across ${fixedSwipes} swipe(s) in message ${msg.id} using preset "${activePreset}".`
+          );
+        }
+        continue;
+      }
+
       const didFix = await handleMessage(chatId, simple, true);
       if (didFix) fixedCount++;
     }

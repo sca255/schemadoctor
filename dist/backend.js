@@ -811,6 +811,8 @@ async function fixFullChat(userId) {
     let fixedCount = 0;
     let totalCount = 0;
     for (const msg of messages) {
+      const rawSwipes = msg.swipes;
+      const swipes = Array.isArray(rawSwipes) && rawSwipes.every((s) => typeof s === "string") ? rawSwipes : [];
       const simple = {
         id: msg.id,
         role: msg.role,
@@ -818,9 +820,44 @@ async function fixFullChat(userId) {
         content: msg.content ?? "",
         metadata: msg.metadata
       };
-      if (isUserMessage(simple) || !simple.content)
+      if (isUserMessage(simple) || !simple.content && swipes.every((s) => !s))
         continue;
       totalCount++;
+      if (swipes.length > 0) {
+        const activeSchema = getActiveSchema();
+        const updatedSwipes = [];
+        const allFixes = [];
+        let fixedSwipes = 0;
+        for (const swipeText of swipes) {
+          if (!swipeText) {
+            updatedSwipes.push(swipeText);
+            continue;
+          }
+          const result = repairMarkup(swipeText, activeSchema);
+          updatedSwipes.push(result.fixed);
+          if (result.changed) {
+            fixedSwipes++;
+            allFixes.push(...result.fixes);
+          }
+        }
+        if (fixedSwipes > 0) {
+          const activeSwipeId = msg.swipe_id ?? 0;
+          const activeContent = updatedSwipes[activeSwipeId] ?? simple.content;
+          await spindle.chat.updateMessage(chatId, msg.id, {
+            swipes: updatedSwipes,
+            ownMetadata: {
+              fixed: true,
+              preset: activePreset,
+              fixCount: allFixes.length,
+              fixes: allFixes,
+              contentHash: activeContent
+            }
+          });
+          fixedCount++;
+          spindle.log.info(`[SchemaDoctor] Repaired ${allFixes.length} issue(s) across ${fixedSwipes} swipe(s) in message ${msg.id} using preset "${activePreset}".`);
+        }
+        continue;
+      }
       const didFix = await handleMessage(chatId, simple, true);
       if (didFix)
         fixedCount++;
